@@ -1663,4 +1663,8 @@
     <string name="replay_year_summary_minutes">Минут прослушано</string>
     <string name="replay_year_mute">Выключить звук истории</string>
     <string name="replay_year_unmute">Включить звук истории</string>
+    <string name="set_custom_title_logo">Установить свой логотип заголовка</string>
+    <string name="replace_custom_title_logo">Заменить свой логотип заголовка</string>
+    <string name="remove_custom_title_logo">Убрать свой логотип заголовка</string>
+    <string name="import_title_logo_failed">Не удалось импортировать логотип. Выберите корректный файл PNG размером до 16 МиБ.</string>
 </resources>

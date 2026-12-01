@@ -1576,4 +1576,8 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="set_custom_title_logo">Özel başlık logosu ayarla</string>
+    <string name="replace_custom_title_logo">Özel başlık logosunu değiştir</string>
+    <string name="remove_custom_title_logo">Özel başlık logosunu kaldır</string>
+    <string name="import_title_logo_failed">Logo içe aktarılamadı. Boyutu en fazla 16 MiB olan geçerli bir PNG dosyası seçin.</string>
 </resources>

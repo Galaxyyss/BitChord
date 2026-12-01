@@ -1596,4 +1596,8 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="set_custom_title_logo">ตั้งโลโก้ชื่อแบบกำหนดเอง</string>
+    <string name="replace_custom_title_logo">เปลี่ยนโลโก้ชื่อแบบกำหนดเอง</string>
+    <string name="remove_custom_title_logo">นำโลโก้ชื่อแบบกำหนดเองออก</string>
+    <string name="import_title_logo_failed">นำเข้าโลโก้ไม่ได้ โปรดเลือกไฟล์ PNG ที่ถูกต้องขนาดไม่เกิน 16 MiB</string>
 </resources>

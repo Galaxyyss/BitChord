@@ -92,7 +92,8 @@ data class BrowseTarget(
  * and Shuffle; the page's own header already carries both, so there they are
  * null and the menu is the queue rows and the download.
  *
- * The queue rows are always offered. They are the reason this menu exists: a
+ * The queue rows are offered when the release has tracks (or the card hasn't
+ * fetched them yet). They are the reason this menu exists: a
  * release is exactly the kind of thing someone wants *after* what is playing
  * rather than instead of it, and until now the only way to queue one was to
  * open it and long-press its tracks one at a time.
@@ -104,8 +105,8 @@ data class BrowseTarget(
 @Composable
 fun BrowseActionsMenu(
     target: BrowseTarget,
-    onPlayNext: () -> Unit,
-    onAddToQueue: () -> Unit,
+    onPlayNext: (() -> Unit)?,
+    onAddToQueue: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onPlay: (() -> Unit)? = null,
     onShuffle: (() -> Unit)? = null,
@@ -128,6 +129,9 @@ fun BrowseActionsMenu(
      */
     isPinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
+    hasTitleLogo: Boolean = false,
+    onSetTitleLogo: (() -> Unit)? = null,
+    onRemoveTitleLogo: (() -> Unit)? = null,
     onRename: ((String) -> Unit)? = null,
     /**
      * Opens the reorder page for one of the account's own playlists — set
@@ -193,16 +197,8 @@ fun BrowseActionsMenu(
                     )
                 }
             }
-            ActionRow(
-                SfIcons.PlayNext,
-                stringResource(R.string.play_next),
-                onClick = onPlayNext,
-            )
-            ActionRow(
-                SfIcons.PlayLast,
-                stringResource(R.string.add_to_queue),
-                onClick = onAddToQueue,
-            )
+            onPlayNext?.let { ActionRow(SfIcons.PlayNext, stringResource(R.string.play_next), onClick = it) }
+            onAddToQueue?.let { ActionRow(SfIcons.PlayLast, stringResource(R.string.add_to_queue), onClick = it) }
             onDownloadAll?.let { download ->
                 // Saying which of the three it is, rather than offering the same row
                 // whatever the state — this is where a release is asked for now that
@@ -260,6 +256,16 @@ fun BrowseActionsMenu(
                     stringResource(if (isPinned) R.string.unpin else R.string.pin),
                     onClick = it,
                 )
+            }
+            onSetTitleLogo?.let {
+                ActionRow(
+                    SfIcons.Pencil,
+                    stringResource(if (hasTitleLogo) R.string.replace_custom_title_logo else R.string.set_custom_title_logo),
+                    onClick = it,
+                )
+            }
+            onRemoveTitleLogo?.let {
+                ActionRow(SfIcons.Trash, stringResource(R.string.remove_custom_title_logo), onClick = it)
             }
             if (onRename != null) {
                 ActionRow(SfIcons.Pencil, stringResource(R.string.rename)) {

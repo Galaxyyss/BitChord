@@ -1590,4 +1590,8 @@
     <string name="replay_year_summary_minutes">收聽分鐘數</string>
     <string name="replay_year_mute">將故事靜音</string>
     <string name="replay_year_unmute">取消故事靜音</string>
+    <string name="set_custom_title_logo">設定自訂標題標誌</string>
+    <string name="replace_custom_title_logo">更換自訂標題標誌</string>
+    <string name="remove_custom_title_logo">移除自訂標題標誌</string>
+    <string name="import_title_logo_failed">無法匯入標誌。請選擇不超過 16 MiB 的有效 PNG 檔案。</string>
 </resources>

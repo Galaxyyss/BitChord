@@ -1629,4 +1629,8 @@
     <string name="replay_year_summary_minutes">דקות האזנה</string>
     <string name="replay_year_mute">השתקת הסיפור</string>
     <string name="replay_year_unmute">ביטול השתקת הסיפור</string>
+    <string name="set_custom_title_logo">הגדרת לוגו מותאם אישית לכותרת</string>
+    <string name="replace_custom_title_logo">החלפת הלוגו המותאם אישית של הכותרת</string>
+    <string name="remove_custom_title_logo">הסרת הלוגו המותאם אישית של הכותרת</string>
+    <string name="import_title_logo_failed">לא ניתן לייבא את הלוגו. יש לבחור קובץ PNG תקין בגודל של עד 16 MiB.</string>
 </resources>

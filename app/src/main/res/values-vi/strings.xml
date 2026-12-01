@@ -1530,4 +1530,8 @@
     <string name="replay_year_summary_minutes">Số phút đã nghe</string>
     <string name="replay_year_mute">Tắt tiếng câu chuyện</string>
     <string name="replay_year_unmute">Bật tiếng câu chuyện</string>
+    <string name="set_custom_title_logo">Đặt logo tiêu đề tùy chỉnh</string>
+    <string name="replace_custom_title_logo">Thay logo tiêu đề tùy chỉnh</string>
+    <string name="remove_custom_title_logo">Xóa logo tiêu đề tùy chỉnh</string>
+    <string name="import_title_logo_failed">Không thể nhập logo. Hãy chọn tệp PNG hợp lệ có dung lượng tối đa 16 MiB.</string>
 </resources>

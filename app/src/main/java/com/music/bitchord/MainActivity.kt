@@ -248,6 +248,7 @@ import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.BrowseActionsMenu
 import com.music.bitchord.ui.components.BrowseTarget
+import com.music.bitchord.ui.components.rememberTitleLogo
 import com.music.bitchord.ui.components.ConfirmationAlert
 import com.music.bitchord.ui.components.InfoAlert
 import com.music.bitchord.ui.components.DownloadManagerPage
@@ -361,6 +362,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.music.bitchord.ui.screens.localizedLabel
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
+import com.music.bitchord.data.TitleLogoStore
+import com.music.bitchord.data.titleLogoKey
 import com.music.bitchord.data.toGroup
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.LocalMusicSort
@@ -1067,6 +1070,18 @@ private fun BitChordApp(
     // Playlists imported without (or instead of) a YouTube Music account live
     // in the app's own store, and sit on the same shelf as the downloaded ones.
     val localPlaylists by com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
+    val ownedBrowsePlaylists by viewModel.playlistOwned.collectAsStateWithLifecycle()
+
+    fun editableTitleLogoKey(type: BrowseType, browseId: String?): String? {
+        val key = titleLogoKey(type, browseId) ?: return null
+        // Like the source feature, offer playlist editing only for the account's
+        // own playlists and user-managed playlists stored on this device.
+        return key.takeIf {
+            type == BrowseType.ALBUM || (signedIn && ownedBrowsePlaylists[browseId] == true) ||
+                offlinePlaylists.any { it.browseId == browseId && !it.isLiked } ||
+                localPlaylists.any { it.browseId == browseId }
+        }
+    }
     val localPlaylistItems = localPlaylists.map { playlist ->
         ShelfItem(
             title = playlist.title,
@@ -1405,6 +1420,21 @@ private fun BitChordApp(
     }
 
     val scope = rememberCoroutineScope()
+
+    val titleLogoStore = remember(context) { TitleLogoStore.get(context) }
+    var pendingTitleLogoKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val titleLogoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val key = pendingTitleLogoKey
+        pendingTitleLogoKey = null
+        if (uri != null && key != null) {
+            scope.launch {
+                val result = titleLogoStore.setLogo(key) { context.contentResolver.openInputStream(uri) }
+                if (result.isFailure) {
+                    Toast.makeText(context, R.string.import_title_logo_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     // Copies tracks to the WebDAV server, leaving the local files alone.
     // A clash suspends the batch on WebDavUploads.conflict until the dialog
@@ -4248,7 +4278,13 @@ private fun BitChordApp(
                                         tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
-                                if (isReleaseDetail && releaseSongs.isNotEmpty()) {
+                                // The view model represents an empty playlist as an Error
+                                // carrying one of its own empty-list messages.
+                                val emptyMessage = (detail.songs as? UiState.Error)?.message
+                                val canEditLogo = editableTitleLogoKey(detail.type, detail.browseId) != null &&
+                                    (detail.songs is UiState.Success || (detail.type == BrowseType.PLAYLIST &&
+                                        isEmptyTitleLogoPlaylist(emptyMessage, context.applicationContext)))
+                                if (isReleaseDetail && (releaseSongs.isNotEmpty() || canEditLogo)) {
                                     // The page's own tracks, in the order the page
                                     // shows them, so the sheet has them already and
                                     // Play, Shuffle and Open are the buttons beside
@@ -5384,9 +5420,8 @@ private fun BitChordApp(
             // plain values, which is right for a click handler and invisible to
             // Compose. Both are read from collected state so this sheet actually
             // recomposes when the answer arrives.
-            val ownedPlaylists by viewModel.playlistOwned.collectAsStateWithLifecycle()
             val playlist = target.browseId
-                ?.takeIf { signedIn && ownedPlaylists[it] == true }
+                ?.takeIf { signedIn && ownedBrowsePlaylists[it] == true }
                 ?.let { id -> playlists.firstOrNull { it.browseId == id } }
             val remote = target.browseId?.startsWith("local:") == false
             // Spotify playlists saved on this device ("local:playlist:sp_local_…")
@@ -5409,6 +5444,9 @@ private fun BitChordApp(
             // A playlist imported onto this device (signed out, or YouTube
             // refused it) is the user's to rename and delete as well.
             val importEditable = localPlaylists.firstOrNull { it.browseId == target.browseId }
+            val logoKey = editableTitleLogoKey(target.type, target.browseId)
+            val hasTitleLogo = rememberTitleLogo(logoKey) != null
+            val hasTrackActions = target.fromCard || target.songs.isNotEmpty()
             BrowseActionsMenu(
                 // The live answer, not the one the target was built with.
                 target = target.copy(
@@ -5423,8 +5461,8 @@ private fun BitChordApp(
                     browseMenuOrigin = null
                 },
                 startRenaming = browseRenameInSheet,
-                onPlayNext = act(playSongsNext),
-                onAddToQueue = act(addSongsToQueue),
+                onPlayNext = act(playSongsNext).takeIf { hasTrackActions },
+                onAddToQueue = act(addSongsToQueue).takeIf { hasTrackActions },
                 onPlay = act { songs ->
                     QueueShuffle.disableForNextQueue()
                     play(songs, 0)
@@ -5436,7 +5474,7 @@ private fun BitChordApp(
                     QueueShuffle.enableForNextQueue()
                     play(songs, songs.indices.random())
                 }.takeIf { target.fromCard },
-                onAddToPlaylists = if (target.type == BrowseType.ALBUM && target.browseId != null && signedIn) {
+                onAddToPlaylists = if (hasTrackActions && target.type == BrowseType.ALBUM && target.browseId != null && signedIn) {
                     {
                         browseActions = null
                         viewModel.loadPlaylists()
@@ -5483,7 +5521,7 @@ private fun BitChordApp(
                                 )
                             },
                     )
-                }.takeIf { downloadable },
+                }.takeIf { hasTrackActions && downloadable },
                 // The same link a share off YouTube Music's own overflow
                 // gives — built from the browse id rather than fetched,
                 // since nothing about it depends on the tracks or the
@@ -5524,6 +5562,24 @@ private fun BitChordApp(
                         browseActions = null
                     }
                 },
+                hasTitleLogo = hasTitleLogo,
+                onSetTitleLogo = logoKey?.let { key ->
+                    {
+                        browseActions = null
+                        pendingTitleLogoKey = key
+                        titleLogoPicker.launch("image/png")
+                    }
+                },
+                onRemoveTitleLogo = logoKey?.takeIf { hasTitleLogo }?.let { key ->
+                    {
+                        browseActions = null
+                        scope.launch {
+                            if (titleLogoStore.removeLogo(key).isFailure) {
+                                Toast.makeText(context, R.string.failed, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                },
                 onRename = playlist?.let { p ->
                     { name: String ->
                         browseActions = null
@@ -5542,7 +5598,7 @@ private fun BitChordApp(
                         viewModel.retitleDetail(p.browseId, name.trim())
                     }
                 },
-                onReorder = playlist?.let { p ->
+                onReorder = playlist?.takeIf { hasTrackActions }?.let { p ->
                     {
                         browseActions = null
                         // Rearranged on the playlist's own page: open it first
@@ -6529,6 +6585,12 @@ private fun String?.isDeviceFolder(): Boolean =
     this != null && startsWith("local:") &&
         !startsWith(Downloads.PLAYLIST_PREFIX) && !startsWith(LocalGroups.PREFIX) &&
         !startsWith(OfflinePlaylists.PREFIX)
+
+private fun isEmptyTitleLogoPlaylist(message: String?, context: Context): Boolean = message != null && (
+    message == context.getString(R.string.no_tracks_here) ||
+        message == context.getString(R.string.offline_playlist_empty) ||
+        message == context.getString(R.string.spotify_import_empty_playlist)
+    )
 
 /**
  * Whether [videoId] is the track playing, and is known to be playing YouTube's

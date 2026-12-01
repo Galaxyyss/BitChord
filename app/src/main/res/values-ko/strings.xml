@@ -1466,4 +1466,8 @@
     <string name="replay_year_summary_minutes">감상한 시간(분)</string>
     <string name="replay_year_mute">스토리 음소거</string>
     <string name="replay_year_unmute">스토리 음소거 해제</string>
+    <string name="set_custom_title_logo">맞춤 제목 로고 설정</string>
+    <string name="replace_custom_title_logo">맞춤 제목 로고 변경</string>
+    <string name="remove_custom_title_logo">맞춤 제목 로고 제거</string>
+    <string name="import_title_logo_failed">로고를 가져올 수 없습니다. 16 MiB 이하의 올바른 PNG 파일을 선택하세요.</string>
 </resources>

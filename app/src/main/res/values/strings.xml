@@ -443,6 +443,10 @@
     <string name="full_screen_cover_art_subtitle">Runs the cover to the edges of the player instead of a square sleeve</string>
     <string name="full_screen_detail_cover">Full-screen album/playlist cover</string>
     <string name="full_screen_detail_cover_subtitle">Runs album and playlist covers to the edges of the page instead of a framed sleeve</string>
+    <string name="set_custom_title_logo">Set custom title logo</string>
+    <string name="replace_custom_title_logo">Replace custom title logo</string>
+    <string name="remove_custom_title_logo">Remove custom title logo</string>
+    <string name="import_title_logo_failed">Could not import the title logo. Choose a valid PNG up to 16 MiB.</string>
     <string name="show_total_duration">Show total duration</string>
     <string name="show_total_duration_subtitle">Shows the song\'s full length instead of the time remaining</string>
     <string name="animated_cover_art_subtitle">Plays the looping video some releases ship instead of a still sleeve</string>

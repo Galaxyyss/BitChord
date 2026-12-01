@@ -1619,4 +1619,8 @@
     <string name="replay_year_summary_minutes">Gehörte Minuten</string>
     <string name="replay_year_mute">Story stummschalten</string>
     <string name="replay_year_unmute">Story-Ton einschalten</string>
+    <string name="set_custom_title_logo">Eigenes Titellogo festlegen</string>
+    <string name="replace_custom_title_logo">Eigenes Titellogo ersetzen</string>
+    <string name="remove_custom_title_logo">Eigenes Titellogo entfernen</string>
+    <string name="import_title_logo_failed">Das Logo konnte nicht importiert werden. Wähle eine gültige PNG-Datei mit höchstens 16 MiB.</string>
 </resources>

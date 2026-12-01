@@ -1671,4 +1671,8 @@
     <string name="replay_year_summary_minutes">Przesłuchane minuty</string>
     <string name="replay_year_mute">Wycisz historię</string>
     <string name="replay_year_unmute">Włącz dźwięk historii</string>
+    <string name="set_custom_title_logo">Ustaw własne logo tytułu</string>
+    <string name="replace_custom_title_logo">Zmień własne logo tytułu</string>
+    <string name="remove_custom_title_logo">Usuń własne logo tytułu</string>
+    <string name="import_title_logo_failed">Nie udało się zaimportować logo. Wybierz prawidłowy plik PNG o rozmiarze do 16 MiB.</string>
 </resources>

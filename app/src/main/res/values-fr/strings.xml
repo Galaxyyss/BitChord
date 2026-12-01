@@ -1625,4 +1625,8 @@
     <string name="replay_year_summary_minutes">Minutes écoutées</string>
     <string name="replay_year_mute">Couper le son de la story</string>
     <string name="replay_year_unmute">Réactiver le son de la story</string>
+    <string name="set_custom_title_logo">Définir un logo de titre personnalisé</string>
+    <string name="replace_custom_title_logo">Remplacer le logo de titre personnalisé</string>
+    <string name="remove_custom_title_logo">Retirer le logo de titre personnalisé</string>
+    <string name="import_title_logo_failed">Impossible d’importer le logo. Choisissez un PNG valide de 16 Mio maximum.</string>
 </resources>

@@ -1619,4 +1619,8 @@
     <string name="replay_year_summary_minutes">सुने गए मिनट</string>
     <string name="replay_year_mute">स्टोरी म्यूट करें</string>
     <string name="replay_year_unmute">स्टोरी अनम्यूट करें</string>
+    <string name="set_custom_title_logo">कस्टम शीर्षक लोगो सेट करें</string>
+    <string name="replace_custom_title_logo">कस्टम शीर्षक लोगो बदलें</string>
+    <string name="remove_custom_title_logo">कस्टम शीर्षक लोगो हटाएँ</string>
+    <string name="import_title_logo_failed">लोगो इंपोर्ट नहीं हो सका। 16 MiB तक की मान्य PNG फ़ाइल चुनें।</string>
 </resources>

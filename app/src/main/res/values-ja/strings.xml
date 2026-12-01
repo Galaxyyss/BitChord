@@ -1591,4 +1591,8 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="set_custom_title_logo">カスタムタイトルロゴを設定</string>
+    <string name="replace_custom_title_logo">カスタムタイトルロゴを変更</string>
+    <string name="remove_custom_title_logo">カスタムタイトルロゴを削除</string>
+    <string name="import_title_logo_failed">ロゴを読み込めませんでした。16 MiB 以下の有効な PNG ファイルを選んでください。</string>
 </resources>

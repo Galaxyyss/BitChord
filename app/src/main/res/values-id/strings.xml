@@ -1590,4 +1590,8 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+    <string name="set_custom_title_logo">Atur logo judul khusus</string>
+    <string name="replace_custom_title_logo">Ganti logo judul khusus</string>
+    <string name="remove_custom_title_logo">Hapus logo judul khusus</string>
+    <string name="import_title_logo_failed">Logo tidak dapat diimpor. Pilih PNG yang valid dengan ukuran maksimal 16 MiB.</string>
 </resources>
