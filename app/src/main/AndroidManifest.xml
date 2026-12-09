@@ -68,6 +68,22 @@
         android:name="android.permission.READ_PHONE_STATE"
         tools:node="remove" />
 
+    <!--
+      Package visibility for the media session's controller check (#2230).
+      Before a connecting controller is trusted, media3 resolves its package
+      through the package manager — and on Android 11+ a package this app
+      cannot see reads as uninstalled, so the controller check fails and
+      notification-access apps (Dynamic Island and friends) lose play, pause,
+      next, previous and seek. This reveals notification-listener services
+      specifically; no other app becomes visible, and the check still rejects
+      everything that is neither listed nor a notification listener.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.service.notification.NotificationListenerService" />
+        </intent>
+    </queries>
+
     <application
         android:name=".BitChordApplication"
         android:allowBackup="true"
