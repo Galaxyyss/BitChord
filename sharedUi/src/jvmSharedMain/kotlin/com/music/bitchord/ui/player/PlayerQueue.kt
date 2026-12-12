@@ -611,11 +611,19 @@ internal fun InlineQueue(
                                 if (selectInHeader && primarySection == QueueSection.USER) {
                                     QueueSelectButton(controlsLocked, selectionState::start)
                                 }
+                                QueueClearButton(
+                                    style = MaterialTheme.typography.labelLarge,
+                                    locked = controlsLocked,
+                                    onClear = onClear,
+                                    // Reserve the add icon before measuring a long Clear label.
+                                    modifier = if (canAddAll) {
+                                        Modifier.weight(1f, fill = false).widthIn(max = 88.dp)
+                                    } else Modifier,
+                                )
                                 if (canAddAll) {
-                                    QueueAddAllButton(controlsLocked) { addAll(tracks.user) }
                                     Spacer(Modifier.width(4.dp))
+                                    QueueAddAllButton(controlsLocked) { addAll(tracks.user) }
                                 }
-                                QueueClearButton(MaterialTheme.typography.labelLarge, controlsLocked, onClear)
                             }
                         }
                     }
@@ -623,14 +631,14 @@ internal fun InlineQueue(
                         QueueSourceHeading(
                             source = stringResource(Res.string.queue_from_queue),
                             primary = primarySection == QueueSection.USER,
-                            hasClearAction = true,
+                            clearAtEnd = !canAddAll,
                             trailing = actions,
                         )
                     } else {
                         QueueHeading(
                             title = stringResource(Res.string.next_in_queue),
                             modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
-                            hasClearAction = true,
+                            clearAtEnd = !canAddAll,
                             trailing = actions,
                         )
                     }
@@ -862,7 +870,7 @@ private fun SwipeableQueueRow(
 private fun QueueHeading(
     title: String,
     modifier: Modifier = Modifier,
-    hasClearAction: Boolean = false,
+    clearAtEnd: Boolean = false,
     trailing: @Composable () -> Unit = {},
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -872,7 +880,7 @@ private fun QueueHeading(
             color = Color.White.copy(alpha = 0.75f),
             modifier = Modifier.weight(1f),
         )
-        QueueHeadingActions(hasClearAction = hasClearAction, content = trailing)
+        QueueHeadingActions(clearAtEnd = clearAtEnd, content = trailing)
     }
 }
 
@@ -893,7 +901,7 @@ private fun contextSourceName(first: Song?, current: Song?): String? {
 private fun QueueSourceHeading(
     source: String,
     primary: Boolean,
-    hasClearAction: Boolean = false,
+    clearAtEnd: Boolean = false,
     trailing: @Composable () -> Unit,
 ) {
     Row(
@@ -919,7 +927,7 @@ private fun QueueSourceHeading(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        QueueHeadingActions(hasClearAction = hasClearAction, content = trailing)
+        QueueHeadingActions(clearAtEnd = clearAtEnd, content = trailing)
     }
 }
 
@@ -945,13 +953,13 @@ private fun QueueSelectButton(locked: Boolean, onSelect: () -> Unit) {
 /** Align the visible action edge without changing its touch target or a pair's spacing. */
 @Composable
 private fun QueueHeadingActions(
-    hasClearAction: Boolean = false,
+    clearAtEnd: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     // Match the row's 20.dp handle: a 4.dp slot, relative offset, and 4/24 vector inset.
     val handleOffset = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 4.dp else (-4).dp
     val handleEndInset = 4.dp - handleOffset + 20.dp * (4f / 24f)
-    val actionEndInset = if (hasClearAction) {
+    val actionEndInset = if (clearAtEnd) {
         8.dp
     } else {
         // The add-all vector ends 3/24 inside its 20.dp box, centered in the button.
@@ -989,12 +997,12 @@ private fun QueueAddAllButton(locked: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun QueueClearButton(style: TextStyle, locked: Boolean, onClear: () -> Unit) {
+private fun QueueClearButton(style: TextStyle, locked: Boolean, onClear: () -> Unit, modifier: Modifier) {
     Text(
         text = stringResource(Res.string.clear),
         style = style,
         color = Color.White.copy(alpha = if (locked) 0.25f else 0.75f),
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(percent = 50))
             .clickable(enabled = !locked, onClick = onClear)
             .padding(horizontal = 8.dp, vertical = 4.dp),
