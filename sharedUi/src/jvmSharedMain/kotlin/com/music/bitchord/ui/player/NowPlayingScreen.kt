@@ -1894,6 +1894,17 @@ fun NowPlayingScreen(
     val onVolumeChange: (Float) -> Unit = volume::drag
     val onVolumeChangeFinished: () -> Unit = volume::release
 
+    val queuePlaybackControls: @Composable () -> Unit = {
+        QueuePlaybackControls(
+            shuffleEnabled = shuffleEnabled,
+            repeatMode = repeatMode,
+            autoplayEnabled = autoplayEnabled,
+            onToggleShuffle = onToggleShuffle,
+            onCycleRepeat = onCycleRepeat,
+            onToggleAutoplay = onToggleAutoplay,
+        )
+    }
+
     // Lyrics, output and queue, with the output name under them — the row both
     // layouts end on, and the only thing in the landscape player's left column
     // besides the sleeve.
@@ -1901,14 +1912,8 @@ fun NowPlayingScreen(
         PlayerActionRow(
             lyricsOpen = lyricsOpen,
             queueOpen = queueOpen,
-            shuffleEnabled = shuffleEnabled,
-            repeatMode = repeatMode,
-            autoplayEnabled = autoplayEnabled,
             onToggleLyrics = toggleLyrics,
             onToggleQueue = toggleQueue,
-            onToggleShuffle = onToggleShuffle,
-            onCycleRepeat = onCycleRepeat,
-            onToggleAutoplay = onToggleAutoplay,
             onOpenOutput = openAudioOutput,
             onListenTogether = onListenTogether,
             onOpenListenTogetherMembers = openListenTogetherMembers,
@@ -2711,6 +2716,7 @@ fun NowPlayingScreen(
                             onRemoveSelected = onQueueRemoveEntries,
                             modifier = Modifier.fillMaxSize(),
                             onAddAllToPlaylist = onQueueAddAllToPlaylist,
+                            playbackControls = queuePlaybackControls,
                         )
                     },
                 )
@@ -4521,6 +4527,7 @@ fun NowPlayingScreen(
                                     onRevealPlayer = { if (!queueSelection.active) queueControlsOpen = true },
                                     onHidePlayer = { queueControlsOpen = false },
                                     modifier = Modifier.weight(1f),
+                                    playbackControls = queuePlaybackControls,
                                 )
                             }
                         }

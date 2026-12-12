@@ -26,10 +26,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -75,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
@@ -93,6 +96,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.music.bitchord.ui.components.longPressMenuClickable
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -371,6 +375,8 @@ internal fun InlineQueue(
     onRevealPlayer: () -> Unit = {},
     onHidePlayer: () -> Unit = {},
     modifier: Modifier = Modifier,
+    /** Android player only; standalone queues keep their current header. */
+    playbackControls: (@Composable () -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -392,6 +398,13 @@ internal fun InlineQueue(
     // A host that hands in no selection gets no Select button; this one just stays inactive.
     val selectionState = selection ?: remember { QueueSelectionState() }
     val canAddAll = onAddAllToPlaylist != null
+    val showAutoplaySection = autoplayEnabled || tracks.autoplay.isNotEmpty()
+    val primarySection = when {
+        tracks.user.isNotEmpty() -> QueueSection.USER
+        tracks.context.isNotEmpty() -> QueueSection.CONTEXT
+        showAutoplaySection -> QueueSection.AUTOPLAY
+        else -> null
+    }
     val allTracks = remember(tracks) { tracks.rows }
     val latestTracks by rememberUpdatedState(tracks)
     val drag = rememberQueueDrag(listState, tracks, onMove, onDragActiveChange)
@@ -501,42 +514,42 @@ internal fun InlineQueue(
         }
     }
 
+    val selectInHeader = playbackControls != null && selection != null && !selectionState.active
     Column(modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (selectionState.active) {
-                    stringResource(Res.string.queue_selected_count, selectionState.selected(allTracks).size)
-                } else stringResource(Res.string.queue),
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                modifier = Modifier.weight(1f),
-            )
-            if (selectionState.active) {
-                TextButton(
-                    onClick = { selectionState.selectAll(allTracks) },
-                    enabled = !selectionState.busy && allTracks.isNotEmpty(),
-                ) {
-                    Text(stringResource(Res.string.queue_select_all), color = Color.White)
+        playbackControls?.invoke()
+        if (playbackControls == null || selectionState.active || (selectInHeader && primarySection == null)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (selectionState.active || playbackControls == null) {
+                    Text(
+                        text = if (selectionState.active) {
+                            stringResource(Res.string.queue_selected_count, selectionState.selected(allTracks).size)
+                        } else stringResource(Res.string.queue),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
                 }
-                IconButton(onClick = selectionState::clear) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.queue_close_selection), tint = Color.White)
+                if (selectionState.active) {
+                    TextButton(
+                        onClick = { selectionState.selectAll(allTracks) },
+                        enabled = !selectionState.busy && allTracks.isNotEmpty(),
+                    ) {
+                        Text(stringResource(Res.string.queue_select_all), color = Color.White)
+                    }
+                    IconButton(onClick = selectionState::clear) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.queue_close_selection), tint = Color.White)
+                    }
+                } else if (selection != null) {
+                    QueueSelectButton(controlsLocked, selectionState::start)
                 }
-            } else if (selection != null) {
-                Text(
-                    text = stringResource(Res.string.queue_select),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White.copy(alpha = if (controlsLocked) 0.25f else 0.75f),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(percent = 50))
-                        .clickable(enabled = !controlsLocked, onClick = selectionState::start)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
             }
+            Spacer(Modifier.height(4.dp))
         }
-        Spacer(Modifier.height(4.dp))
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -599,6 +612,9 @@ internal fun InlineQueue(
                     ) {
                         if (!selectionState.active) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (selectInHeader && primarySection == QueueSection.USER) {
+                                    QueueSelectButton(controlsLocked, selectionState::start)
+                                }
                                 if (canAddAll) {
                                     QueueAddAllButton(controlsLocked) { addAll(tracks.user) }
                                     Spacer(Modifier.width(4.dp))
@@ -624,7 +640,14 @@ internal fun InlineQueue(
                         },
                         modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
                     ) {
-                        if (!selectionState.active) if (canAddAll) QueueAddAllButton(controlsLocked) { addAll(tracks.context) }
+                        if (!selectionState.active) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (selectInHeader && primarySection == QueueSection.CONTEXT) {
+                                    QueueSelectButton(controlsLocked, selectionState::start)
+                                }
+                                if (canAddAll) QueueAddAllButton(controlsLocked) { addAll(tracks.context) }
+                            }
+                        }
                     }
                 }
                 if (tracks.context.isNotEmpty()) {
@@ -632,16 +655,23 @@ internal fun InlineQueue(
                         swipesEnabled, reduceAnimation, canCommitSwipe, commitSwipe, selectionState)
                 }
                 queueHeadingItem(
-                    "autoplay-heading", autoplayEnabled || tracks.autoplay.isNotEmpty(), reduceAnimation,
+                    "autoplay-heading", showAutoplaySection, reduceAnimation,
                     hasPreviousSection = tracks.history.isNotEmpty() || tracks.user.isNotEmpty() || tracks.context.isNotEmpty(),
                 ) {
                     AutoplayHeading(hasTracks = tracks.autoplay.isNotEmpty()) {
-                        if (canAddAll && !selectionState.active && tracks.autoplay.isNotEmpty()) {
-                            QueueAddAllButton(controlsLocked) { addAll(tracks.autoplay) }
+                        if (!selectionState.active) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (selectInHeader && primarySection == QueueSection.AUTOPLAY) {
+                                    QueueSelectButton(controlsLocked, selectionState::start)
+                                }
+                                if (canAddAll && tracks.autoplay.isNotEmpty()) {
+                                    QueueAddAllButton(controlsLocked) { addAll(tracks.autoplay) }
+                                }
+                            }
                         }
                     }
                 }
-                if (autoplayEnabled || tracks.autoplay.isNotEmpty()) {
+                if (showAutoplaySection) {
                     queueSection(tracks.autoplay, QueueSection.AUTOPLAY, drag, controlsLocked, jumpTo, onSongMenu,
                         swipesEnabled, reduceAnimation, canCommitSwipe, commitSwipe, selectionState)
                 }
@@ -650,7 +680,11 @@ internal fun InlineQueue(
             // from the finger alone, so nothing the list does underneath — a
             // swap, a relayout, a scroll — can move it.
             drag.held?.let { held ->
-                Box(Modifier.matchParentSize().padding(horizontal = PLAYER_GUTTER)) {
+                Box(
+                    Modifier.matchParentSize()
+                        .then(if (playbackControls != null) Modifier.clipToBounds() else Modifier)
+                        .padding(horizontal = PLAYER_GUTTER),
+                ) {
                     InlineQueueRow(
                         song = held.song,
                         onClick = {},
@@ -806,6 +840,25 @@ private fun QueueHeading(
             modifier = Modifier.weight(1f),
         )
         QueueHeadingActions(hasClearAction = hasClearAction, content = trailing)
+    }
+}
+
+@Composable
+private fun QueueSelectButton(locked: Boolean, onSelect: () -> Unit) {
+    Box(
+        modifier = Modifier.widthIn(max = 88.dp).heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .clickable(enabled = !locked, role = Role.Button, onClick = onSelect)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(Res.string.queue_select),
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White.copy(alpha = if (locked) 0.25f else 0.75f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
