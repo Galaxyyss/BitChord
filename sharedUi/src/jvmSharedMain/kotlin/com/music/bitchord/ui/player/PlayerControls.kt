@@ -46,6 +46,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -930,14 +931,14 @@ private fun QueuePlaybackPill(
     val ink by animateColorAsState(if (active) Color.Black.copy(alpha = 0.9f) else Color.White, label = "queuePillInk")
     val haptics = rememberHaptics()
     val lastTap = remember { mutableLongStateOf(-tapWindowMs) }
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .height(48.dp)
             .alpha(if (enabled) 1f else 0.38f)
-            .clip(CircleShape)
             .clickable(
-                interactionSource = null,
-                indication = ripple(color = ink),
+                interactionSource = interaction,
+                indication = null,
                 enabled = enabled,
                 role = Role.Button,
             ) {
@@ -954,8 +955,13 @@ private fun QueuePlaybackPill(
             },
         contentAlignment = Alignment.Center,
     ) {
+        // Keep the full touch target; center and clip press feedback to the slimmer capsule.
         Box(
-            modifier = Modifier.fillMaxWidth().height(42.dp).background(fill, CircleShape),
+            modifier = Modifier.fillMaxWidth()
+                .height(36.dp)
+                .clip(CircleShape)
+                .background(fill)
+                .indication(interaction, ripple(bounded = false, color = ink)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
