@@ -393,6 +393,30 @@ object BitChordIcons {
         }.build()
     }
 
+    /** Outlined disc behind a solid disc with a center hole, for the queue's AutoMix control. */
+    internal val QueueAutoMix: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_queue_automix",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(stroke = stroke, strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
+                moveTo(11.7f, 16.5f)
+                arcToRelative(5.65f, 5.65f, 0f, isMoreThanHalf = true, isPositiveArc = true, 0f, -9f)
+            }
+            path(fill = stroke, pathFillType = PathFillType.EvenOdd) {
+                moveTo(9.4f, 12f)
+                arcToRelative(5.8f, 5.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, 11.6f, 0f)
+                arcToRelative(5.8f, 5.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, -11.6f, 0f)
+                close()
+                moveTo(13.8f, 12f)
+                arcToRelative(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, 2.8f, 0f)
+                arcToRelative(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, -2.8f, 0f)
+                close()
+            }
+        }.build()
+    }
+
     /** Beamed pair of notes, for instrumental stretches in the lyrics. */
     val MusicNote: ImageVector by lazy {
         ImageVector.Builder(

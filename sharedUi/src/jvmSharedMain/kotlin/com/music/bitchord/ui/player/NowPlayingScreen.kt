@@ -932,6 +932,8 @@ fun NowPlayingScreen(
     onQueueBulkAction: suspend (List<Song>, QueueBulkAction) -> Boolean = { _, _ -> false },
     onQueueRemoveEntries: suspend (List<QueueEntryIdentity>) -> Unit = {},
     onQueueAddAllToPlaylist: (List<Song>) -> Unit = {},
+    /** The platform's Settings-backed AutoMix control, sized by the queue row. */
+    queueAutoMixControl: (@Composable (Modifier) -> Unit)? = null,
     onOpenMenu: () -> Unit,
     onOpenAlbum: (String) -> Unit,
     /**
@@ -1902,6 +1904,7 @@ fun NowPlayingScreen(
             onToggleShuffle = onToggleShuffle,
             onCycleRepeat = onCycleRepeat,
             onToggleAutoplay = onToggleAutoplay,
+            autoMixControl = queueAutoMixControl,
         )
     }
 

@@ -848,6 +848,7 @@ internal fun QueuePlaybackControls(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleAutoplay: () -> Unit,
+    autoMixControl: (@Composable (Modifier) -> Unit)?,
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
@@ -891,8 +892,24 @@ internal fun QueuePlaybackControls(
                 modifier = Modifier.weight(1f),
                 tapWindowMs = AUTOPLAY_TAP_WINDOW_MS,
             )
+            autoMixControl?.invoke(Modifier.weight(1f))
         }
     }
+}
+
+/** Uses the queue treatment without taking ownership of the platform setting. */
+@Composable
+fun QueueAutoMixPill(checked: Boolean, enabled: Boolean, onToggle: () -> Unit, modifier: Modifier) {
+    QueuePlaybackPill(
+        icon = BitChordIcons.QueueAutoMix,
+        label = stringResource(Res.string.queue_automix),
+        state = stringResource(if (checked) Res.string.queue_automix_on else Res.string.queue_automix_off),
+        active = checked,
+        haptic = if (checked) Haptic.ToggleOff else Haptic.ToggleOn,
+        onClick = onToggle,
+        modifier = modifier,
+        enabled = enabled,
+    )
 }
 
 @Composable
@@ -905,6 +922,7 @@ private fun QueuePlaybackPill(
     onClick: () -> Unit,
     modifier: Modifier,
     tapWindowMs: Long = 0L,
+    enabled: Boolean = true,
 ) {
     // Both fills tint the live player backdrop, so they follow its palette and
     // transitions without extracting a second color or introducing a fixed accent.
@@ -915,8 +933,14 @@ private fun QueuePlaybackPill(
     Box(
         modifier = modifier
             .height(48.dp)
+            .alpha(if (enabled) 1f else 0.38f)
             .clip(CircleShape)
-            .clickable(interactionSource = null, indication = ripple(color = ink), role = Role.Button) {
+            .clickable(
+                interactionSource = null,
+                indication = ripple(color = ink),
+                enabled = enabled,
+                role = Role.Button,
+            ) {
                 val now = uptimeMillis()
                 if (now - lastTap.longValue >= tapWindowMs) {
                     lastTap.longValue = now
