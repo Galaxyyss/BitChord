@@ -97,6 +97,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.music.bitchord.ui.components.longPressMenuClickable
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -106,6 +108,7 @@ import androidx.compose.ui.unit.Velocity
 import coil3.compose.AsyncImage
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueEntryIdentity
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
@@ -459,10 +462,7 @@ internal fun InlineQueue(
     }
     val nowPlaying = tracks.nowPlaying
     val contextSong = tracks.context.firstOrNull()?.song
-    val contextTitle = contextSong?.playbackSource?.takeIf { it.isNotBlank() }
-        ?: contextSong?.albumName?.takeIf { it.isNotBlank() }
-        ?: nowPlaying?.song?.playbackSource?.takeIf { it.isNotBlank() }
-        ?: nowPlaying?.song?.albumName?.takeIf { it.isNotBlank() }
+    val useSourceHeaders = playbackControls != null
 
     // Start at what plays next; history stays above, reachable by scrolling up.
     // Include the entry key because trimming history can leave the index unchanged.
@@ -514,7 +514,7 @@ internal fun InlineQueue(
         }
     }
 
-    val selectInHeader = playbackControls != null && selection != null && !selectionState.active
+    val selectInHeader = useSourceHeaders && selection != null && !selectionState.active
     Column(modifier.fillMaxWidth()) {
         playbackControls?.invoke()
         if (playbackControls == null || selectionState.active || (selectInHeader && primarySection == null)) {
@@ -605,11 +605,7 @@ internal fun InlineQueue(
                     "header-user-queue", tracks.user.isNotEmpty(), reduceAnimation,
                     hasPreviousSection = tracks.history.isNotEmpty(),
                 ) {
-                    QueueHeading(
-                        title = stringResource(Res.string.next_in_queue),
-                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
-                        hasClearAction = true,
-                    ) {
+                    val actions: @Composable () -> Unit = {
                         if (!selectionState.active) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (selectInHeader && primarySection == QueueSection.USER) {
@@ -623,6 +619,21 @@ internal fun InlineQueue(
                             }
                         }
                     }
+                    if (useSourceHeaders) {
+                        QueueSourceHeading(
+                            source = stringResource(Res.string.queue_from_queue),
+                            primary = primarySection == QueueSection.USER,
+                            hasClearAction = true,
+                            trailing = actions,
+                        )
+                    } else {
+                        QueueHeading(
+                            title = stringResource(Res.string.next_in_queue),
+                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
+                            hasClearAction = true,
+                            trailing = actions,
+                        )
+                    }
                 }
                 if (tracks.user.isNotEmpty()) {
                     queueSection(tracks.user, QueueSection.USER, drag, controlsLocked, jumpTo, onSongMenu,
@@ -632,14 +643,7 @@ internal fun InlineQueue(
                     "header-context", tracks.context.isNotEmpty(), reduceAnimation,
                     hasPreviousSection = tracks.history.isNotEmpty() || tracks.user.isNotEmpty(),
                 ) {
-                    QueueHeading(
-                        title = if (contextTitle != null) {
-                            stringResource(Res.string.next_from, contextTitle)
-                        } else {
-                            stringResource(Res.string.queue)
-                        },
-                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
-                    ) {
+                    val actions: @Composable () -> Unit = {
                         if (!selectionState.active) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (selectInHeader && primarySection == QueueSection.CONTEXT) {
@@ -648,6 +652,26 @@ internal fun InlineQueue(
                                 if (canAddAll) QueueAddAllButton(controlsLocked) { addAll(tracks.context) }
                             }
                         }
+                    }
+                    if (useSourceHeaders) {
+                        val name = contextSourceName(contextSong, nowPlaying?.song)
+                        QueueSourceHeading(
+                            source = if (name == null) stringResource(Res.string.queue_from_queue)
+                            else stringResource(Res.string.queue_from_source, name),
+                            primary = primarySection == QueueSection.CONTEXT,
+                            trailing = actions,
+                        )
+                    } else {
+                        val contextTitle = contextSong?.playbackSource?.takeIf { it.isNotBlank() }
+                            ?: contextSong?.albumName?.takeIf { it.isNotBlank() }
+                            ?: nowPlaying?.song?.playbackSource?.takeIf { it.isNotBlank() }
+                            ?: nowPlaying?.song?.albumName?.takeIf { it.isNotBlank() }
+                        QueueHeading(
+                            title = if (contextTitle != null) stringResource(Res.string.next_from, contextTitle)
+                            else stringResource(Res.string.queue),
+                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
+                            trailing = actions,
+                        )
                     }
                 }
                 if (tracks.context.isNotEmpty()) {
@@ -658,7 +682,7 @@ internal fun InlineQueue(
                     "autoplay-heading", showAutoplaySection, reduceAnimation,
                     hasPreviousSection = tracks.history.isNotEmpty() || tracks.user.isNotEmpty() || tracks.context.isNotEmpty(),
                 ) {
-                    AutoplayHeading(hasTracks = tracks.autoplay.isNotEmpty()) {
+                    val actions: @Composable () -> Unit = {
                         if (!selectionState.active) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (selectInHeader && primarySection == QueueSection.AUTOPLAY) {
@@ -669,6 +693,15 @@ internal fun InlineQueue(
                                 }
                             }
                         }
+                    }
+                    if (useSourceHeaders) {
+                        QueueSourceHeading(
+                            source = stringResource(Res.string.queue_from_autoplay),
+                            primary = primarySection == QueueSection.AUTOPLAY,
+                            trailing = actions,
+                        )
+                    } else {
+                        StandaloneAutoplayHeading(hasTracks = tracks.autoplay.isNotEmpty(), trailing = actions)
                     }
                 }
                 if (showAutoplaySection) {
@@ -843,6 +876,53 @@ private fun QueueHeading(
     }
 }
 
+/** Only borrow a current-track display name when its recorded origin is the same. */
+private fun contextSourceName(first: Song?, current: Song?): String? {
+    if (first == null || first.playbackSourceType == PlaybackSourceType.QUEUE) return null
+    fun displayName(song: Song): String? =
+        song.playbackSource?.takeIf { it.isNotBlank() && it != song.playbackSourceId }
+    val sourceId = first.playbackSourceId?.takeIf { it.isNotBlank() }
+    return displayName(first) ?: current?.takeIf {
+        sourceId != null && it.playbackSourceId == sourceId &&
+            it.playbackSourceType == first.playbackSourceType
+    }?.let(::displayName)
+}
+
+/** The large heading belongs only to the first upcoming group, never to history. */
+@Composable
+private fun QueueSourceHeading(
+    source: String,
+    primary: Boolean,
+    hasClearAction: Boolean = false,
+    trailing: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = if (primary) 18.dp else 12.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            if (primary) {
+                Text(
+                    text = stringResource(Res.string.queue_continue_playing),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            Text(
+                text = source,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.62f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        QueueHeadingActions(hasClearAction = hasClearAction, content = trailing)
+    }
+}
+
 @Composable
 private fun QueueSelectButton(locked: Boolean, onSelect: () -> Unit) {
     Box(
@@ -922,7 +1002,7 @@ private fun QueueClearButton(style: TextStyle, locked: Boolean, onClear: () -> U
 }
 
 @Composable
-private fun AutoplayHeading(
+private fun StandaloneAutoplayHeading(
     hasTracks: Boolean,
     modifier: Modifier = Modifier,
     trailing: @Composable () -> Unit = {},

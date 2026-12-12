@@ -118,6 +118,10 @@
     <string name="queue_automix">AutoMix</string>
     <string name="queue_automix_on">AutoMix on</string>
     <string name="queue_automix_off">AutoMix off</string>
+    <string name="queue_continue_playing">Continue Playing</string>
+    <string name="queue_from_source">From %1$s</string>
+    <string name="queue_from_queue">From Queue</string>
+    <string name="queue_from_autoplay">From AutoPlay</string>
     <string name="remove_from_liked">Remove from Liked Music</string>
     <string name="add_to_queue">Add to queue</string>
     <string name="remove_from_queue">Remove from queue</string>
