@@ -26,6 +26,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
@@ -77,6 +78,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.derivedStateOf
@@ -94,6 +96,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.stringArrayResource
@@ -160,6 +163,7 @@ import com.music.bitchord.ui.theme.stableStatusBarInsets
 import com.music.bitchord.ui.theme.rememberArtworkTopBandLuminance
 import com.music.bitchord.ui.theme.topBandScrimAlpha
 import com.music.bitchord.ui.LyricsProviderState
+import com.music.bitchord.ui.rememberIsForeground
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
@@ -418,6 +422,54 @@ private const val SPOTIFY_CANVAS_RESUME_DELAY_MS = 1_000L
 
 /** How long an outgoing Spotify Canvas takes to fade back to its cover once an AutoMix starts. */
 private const val AUTOMIX_CANVAS_RETIRE_MS = 700
+
+private const val TRACK_COVER_FADE_MS = 120
+
+private class DisplayedSleeve {
+    var trackId: String? = null
+    var url: String? = null
+    var cover: DecodedAutoMixCover? = null
+    var swapGeneration: Long? = null
+}
+
+/** Fade only the last committed still. The new selection already owns the image and fallback beneath it. */
+@Composable
+private fun TrackCoverFade(trackId: String, art: PlayerArtwork, promoted: DecodedAutoMixCover?) {
+    val reduced by PlayerSettings.reduceAnimation.collectAsState()
+    val motion = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+    val feed = PlayerPlatform.host.autoMixVisualState
+    if (reduced || motion?.scaleFactor == 0f || !rememberIsForeground()) return
+
+    // A terminal AutoMix sample can arrive before the new song, and outlive the handoff.
+    val swap = feed?.value?.takeIf { it.swapSeconds != null }
+    val previous = remember { DisplayedSleeve() }
+    val displayed = promoted ?: art.displayedCover
+    var outgoing by remember(trackId, art, promoted) {
+        val handoff = swap != null && swap.generation != previous.swapGeneration &&
+            swap.outgoing.identity.mediaId == previous.trackId && swap.incoming.identity.mediaId == trackId
+        mutableStateOf(previous.cover?.takeIf {
+            promoted == null && !handoff &&
+                trackId != previous.trackId && art.url != null && art.url != previous.url &&
+                it.image !== displayed?.image
+        })
+    }
+    SideEffect {
+        previous.trackId = trackId
+        previous.url = art.url
+        previous.cover = displayed
+        if (swap != null && swap.outgoing.identity.mediaId != trackId) previous.swapGeneration = swap.generation
+    }
+
+    val cover = outgoing ?: return
+    val opacity = remember(trackId, art) { Animatable(1f) }
+    LaunchedEffect(opacity) {
+        opacity.animateTo(0f, tween(TRACK_COVER_FADE_MS, easing = EaseInOut))
+        outgoing = null
+    }
+    DecodedCover(cover, Modifier.fillMaxSize().graphicsLayer {
+        alpha = if (feed?.value?.mixActive == true) 0f else opacity.value
+    })
+}
 
 /** [image] filling this scope, centred and cropped as [ContentScale.Crop] would. */
 /** Draws as usual, and keeps what it drew in [layer] for a still taken later. */
@@ -2149,6 +2201,18 @@ fun NowPlayingScreen(
     val queueArtworkMoving by remember { derivedStateOf { queueSlide.floatValue > 0f } }
     val gestureArtwork = dockMoving || (!lyricsOpen && (queueDragging || queueOpen || queueArtworkMoving))
     val gesturePair = pair?.takeIf { it.usesGestureSleeve(gestureArtwork) }
+    // Read the live feed alongside the ambient boundary: the song can beat the cover collector.
+    val autoMixActive = PlayerPlatform.host.autoMixVisualState?.value?.mixActive == true
+    val skipCoverFade: @Composable () -> Unit = {
+        val fullyOpen by remember(dock) { derivedStateOf { dock == null || dock.openFraction() >= 1f } }
+        if (fullyOpen && !stillMoving && !queueArtworkMoving && !audioVersionSwitching && !videoMode && canvas == null &&
+            !autoMixActive && pair?.started != true && autoMixFrames?.incoming == null && ambient.mix == null
+        ) {
+            key(artworkGate.remoteArtworkScope) {
+                TrackCoverFade(song.videoId, art, autoMixFrames?.base)
+            }
+        }
+    }
 
     fun captureStandby(clip: CanvasArtwork): Boolean {
         val tracks = pair ?: return false
@@ -2423,6 +2487,7 @@ fun NowPlayingScreen(
                         LandscapeArtwork(
                             art = art,
                             autoMixFrames = autoMixFrames,
+                            skipCoverFade = skipCoverFade,
                             artLoaded = coverLoaded(),
                             canvas = canvas,
                             canvasPair = pair,
@@ -3953,6 +4018,8 @@ fun NowPlayingScreen(
                                         }
                                     },
                             )
+
+                            skipCoverFade()
 
                             // Where the clip plays when it can't have the banner:
                             // inside the same clip as the still art, taking the
