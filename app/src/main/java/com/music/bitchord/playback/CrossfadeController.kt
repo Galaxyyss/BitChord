@@ -672,6 +672,7 @@ class CrossfadeController(
     /** Applies the listener's speed without exposing AudioTrack's parameter-change click. */
     fun applyPlaybackSpeed(speed: Float) {
         if (isTransitioning()) return
+        endEase(clickless = false)
         // User-controlled speed must track the slider immediately. A previous
         // gain-notch wrapper restarted for every slider emission and sounded
         // like repeated stalls while dragging.
@@ -767,6 +768,18 @@ class CrossfadeController(
         }
     }
 
+    private fun interruptPlayback() {
+        // A seek or replacement can arrive after a skip has already started
+        // bailing. Do not let finish() bind the old tempo to the new position.
+        endEase(clickless = false)
+        if (incomingPlaybackRate != 1.0 || outgoingPlaybackRate != 1.0 || nudgeUntil != 0L) {
+            incomingPlaybackRate = 1.0
+            outgoingPlaybackRate = 1.0
+            active().setPlaybackSpeed(AppSettings.playbackSpeed.value)
+        }
+        bail()
+    }
+
     private val listener = object : Player.Listener {
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
@@ -776,7 +789,7 @@ class CrossfadeController(
             // The listener moving the playhead is something no half-finished
             // crossfade should survive. Nothing this class does registers here
             // any more: the handoff is a role swap, not a seek.
-            if (reason == Player.DISCONTINUITY_REASON_SEEK) bail()
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) interruptPlayback()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -786,10 +799,13 @@ class CrossfadeController(
             // This does *not* fire when AutoPlay appends to the end, since the
             // playing item doesn't change: extending the queue mid-fade is
             // harmless and shouldn't cost the listener the blend.
-            if (shouldBailOnTransition(reason)) {
-                bail()
+            if (shouldBailOnTransition(reason) || handedOff ||
+                phase == Phase.ARMING || phase == Phase.BAILING
+            ) {
+                interruptPlayback()
                 return
             }
+            if (phase == Phase.IDLE) endEase(clickless = false)
             when (reason) {
                 Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> {
                     cancelAutoMixVisual()
@@ -3225,9 +3241,13 @@ class CrossfadeController(
             // moved and the standby is the one to throw away.
             outgoing?.let { out ->
                 out.volume = 1f
-                // Sped up for a blend that never came: walk it back like any stretch.
-                if (outgoingPlaybackRate != 1.0) {
-                    beginEase(out, outgoingPlaybackRate, out.currentMediaItem?.let(analysisFor) ?: TrackAnalysis())
+                // Arming can stop before the first beat or partway through
+                // the ramp. Unwind only the stretch that actually landed.
+                if (outgoingPlaybackRate != 1.0 && rampSteps > 0 && rampStep > 0) {
+                    val rate = 1.0 + (outgoingPlaybackRate - 1.0) * rampStep / rampSteps
+                    beginEase(out, rate, out.currentMediaItem?.let(analysisFor) ?: TrackAnalysis())
+                } else {
+                    out.setPlaybackSpeed(AppSettings.playbackSpeed.value)
                 }
             }
             incoming?.let(::retire)
@@ -4049,7 +4069,9 @@ class CrossfadeController(
 
     /** Puts the easing player on the listener's own speed and forgets it. Idempotent. */
     private fun endEase(clickless: Boolean = true) {
-        val player = easing ?: return
+        // The gain notch can still have a pending speed write after easing
+        // was cleared. A new transition or slider change supersedes it too.
+        val player = easing ?: if (!clickless && softSpeedJob?.isActive == true) active() else return
         easing = null
         if (clickless) {
             setPlaybackSpeedClickless(player, AppSettings.playbackSpeed.value)
