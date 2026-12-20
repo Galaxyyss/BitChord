@@ -240,6 +240,27 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
         echoTargetDry = 1f
     }
 
+    // Stop effects on the control thread, clear their history on the audio thread.
+    @Volatile private var rackGeneration = 0
+    private var seenRackGeneration = 0
+
+    fun parkEffects() {
+        parkEcho()
+        echoLowCutoffTarget = ECHO_LOW_PASS_HZ
+        gaterOn = false
+        gaterNoiseLevel = 0f
+        gaterNoiseCutoff = 1_000f
+        repeaterOn = false
+        flangerOn = false
+        phaserOn = false
+        reverbOn = false
+        reverbDamping = 0.2f
+        reverbPreDelaySeconds = 0f
+        beatsPerMinute = 120f
+        lfoPhaseSync = false
+        rackGeneration++
+    }
+
     /**
      * Configures the Float32 DSP engine for [sampleRate] and [channelCount].
      */
@@ -279,6 +300,8 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
     fun process(block: AudioBlock) {
         val frameCount = block.frameCount
         if (frameCount == 0 || channelCount < 1 || sampleRate <= 0) return
+        if (seenRackGeneration != rackGeneration) clearRackHistory()
+
         // LFO_PHASE_SYNC: restart every modulator together on the rising edge.
         if (lfoPhaseSync) {
             if (!lfoPhaseSyncApplied) {
@@ -360,6 +383,14 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
         currentHighPassHz = targetHighPassHz
         // Whatever the ring holds is from before the seek; start it clean.
         echoSeenGeneration = echoGeneration - 1
+        clearRackHistory()
+    }
+
+    private fun clearRackHistory() {
+        seenRackGeneration = rackGeneration
+        gaterGain = 1f
+        gaterNoiseState = 0f
+        lfoPhaseSyncApplied = false
         repeaterBuffer.fill(0f)
         repeaterRead = -1
         repeaterWrite = 0
@@ -1115,8 +1146,8 @@ interface TransitionFilters {
     fun incomingRack(values: Map<String, Double>) = Unit
     fun outgoingRack(values: Map<String, Double>) = Unit
 
-    /** Drops any echo on either sink. Called whenever a transition ends, however it ended. */
-    fun parkEchoes() = Unit
+    /** Drop the echo and rack on both sinks when the transition ends. */
+    fun parkEffects() = Unit
 
     /** Parks both. Called whenever a transition ends, however it ended. */
     fun open() {

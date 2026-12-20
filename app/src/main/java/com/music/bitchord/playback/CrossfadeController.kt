@@ -910,7 +910,7 @@ class CrossfadeController(
         clearMixView()
         AppSettings.smartMixPreview.value = null
         filters.open()
-        filters.parkEchoes()
+        filters.parkEffects()
         onBlendHeadroom(1f)
     }
 
@@ -3203,7 +3203,7 @@ class CrossfadeController(
         // sink writes before the stop below can never be heard.
         if (handedOff && render.echo) outgoing?.volume = 0f
         filters.open()
-        filters.parkEchoes()
+        filters.parkEffects()
         onBlendHeadroom(1f)
         render = Render()
         nudgeUntil = 0L
@@ -3410,7 +3410,19 @@ class CrossfadeController(
         val out = style.effectiveValuesAt(outProgress, fade, incoming = false)
         val into = style.effectiveValuesAt(inProgress, fade, incoming = true)
         tracks.outgoing(out.lowPassHz.toFloat(), out.highPassHz.toFloat())
-        tracks.incoming(into.lowPassHz.toFloat(), into.highPassHz.toFloat())
+        // The high-to-low family sweeps from 20 kHz to 10 Hz in linear Hz
+        // with quadratic progress. Clamping that at the sink pins it at 2 kHz
+        // for 95% of the blend. Bound it by our beat-aligned entry envelope
+        // instead, keeping the catalog low-pass and the low-end handover.
+        val highPass = when (style.id) {
+            5, 8, 12 -> {
+                val entry = entryHighPass(incomingAt, 1.0, ENTRY_HIGH_PASS_HZ, render.entryOpenBy)
+                val untilSwap = ((render.filterSwapAt - inProgress) / render.swapWidth).coerceIn(0.0, 1.0)
+                minOf(into.highPassHz.toFloat(), maxOf(entry, bassCutoff(untilSwap)))
+            }
+            else -> into.highPassHz.toFloat()
+        }
+        tracks.incoming(into.lowPassHz.toFloat(), highPass)
         // The rest of the rack (delay, reverb, repeater, gater, flanger, phaser)
         // is applied on each side's own sink from the same program.
         tracks.outgoingRack(style.rackValuesAt(outProgress, fade, incoming = false))

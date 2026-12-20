@@ -37,6 +37,18 @@ class TransitionFilterRackTest {
     }
 
     @Test
+    fun `ending a transition drops the rack and its captured audio`() {
+        val filter = processor()
+        val repeat = mapOf("REPEATER_ON" to 1.0, "REPEATER_RATE" to 2.0, "REPEATER_MIX" to 1.0)
+        filter.applyRack(repeat)
+        run(filter, FloatArray(600) { 0.5f })
+        filter.parkEffects()
+        assertEquals(0f, run(filter, FloatArray(100))[0], 0f)
+        filter.applyRack(repeat)
+        assertEquals(0f, run(filter, FloatArray(600)).max(), 0f)
+    }
+
+    @Test
     fun `the gater opens and closes the signal`() {
         val filter = processor()
         filter.applyRack(

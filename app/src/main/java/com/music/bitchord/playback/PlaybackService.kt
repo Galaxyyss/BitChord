@@ -2575,9 +2575,9 @@ class PlaybackService : MediaLibraryService() {
                 override fun outgoingRack(values: Map<String, Double>) =
                     spareFilter.applyRack(values)
 
-                override fun parkEchoes() {
-                    transitionFilterA.parkEcho()
-                    transitionFilterB.parkEcho()
+                override fun parkEffects() {
+                    transitionFilterA.parkEffects()
+                    transitionFilterB.parkEffects()
                 }
             },
             analysisRunningFor = { item -> trackAnalyzer.isAnalysing(item.mediaId) },
