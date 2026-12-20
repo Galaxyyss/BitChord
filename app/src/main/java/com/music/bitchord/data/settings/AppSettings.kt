@@ -1608,6 +1608,8 @@ object AppSettings {
 
     fun setSmartFadeEnabled(value: Boolean) {
         if (smartFadeEnabled.value != value) {
+            // A previous plan is not a preview for a newly enabled session.
+            smartTransitionWindow.value = null
             val previous = _autoMixArtwork.value
             _autoMixArtwork.value = previous.copy(
                 skipArtworkThrough = artworkCutoff(previous.skipArtworkThrough),

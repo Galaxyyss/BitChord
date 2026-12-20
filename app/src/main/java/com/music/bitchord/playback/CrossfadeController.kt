@@ -780,7 +780,39 @@ class CrossfadeController(
         bail()
     }
 
+    private var markerCurrent: MediaItem? = null
+    private var markerNext: MediaItem? = null
+
+    private fun clearMarker() {
+        markerCurrent = null
+        markerNext = null
+        AppSettings.smartTransitionWindow.value = null
+    }
+
+    private fun publishMarker(current: MediaItem, next: MediaItem, window: TransitionWindow) {
+        if (!AppSettings.smartFadeEnabled.value || window.start >= window.end) return clearMarker()
+        markerCurrent = current
+        markerNext = next
+        AppSettings.smartTransitionWindow.value = window
+    }
+
+    private fun validateMarker() {
+        val current = markerCurrent ?: return
+        val next = markerNext ?: return
+        val player = active()
+        val index = player.nextMediaItemIndex
+        if (!AppSettings.smartFadeEnabled.value || player.repeatMode == Player.REPEAT_MODE_ONE ||
+            index == C.INDEX_UNSET || isSelfTransition(player.currentMediaItemIndex, index) ||
+            !sameVisualQueueItem(current, player.currentMediaItem) ||
+            !sameVisualQueueItem(next, player.getMediaItemAt(index))
+        ) clearMarker()
+    }
+
     private val listener = object : Player.Listener {
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) = validateMarker()
+        override fun onRepeatModeChanged(repeatMode: Int) = validateMarker()
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = validateMarker()
+
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
@@ -793,6 +825,7 @@ class CrossfadeController(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            clearMarker()
             // Something replaced the queue out from under the fade — a new
             // album, a new search result — or the user seeked, so the tail
             // still playing is a leftover of a session that no longer exists.
@@ -878,6 +911,7 @@ class CrossfadeController(
      */
     internal fun listenTo(target: ExoPlayer) {
         if (listeningTo === target) return
+        if (markerCurrent != null) clearMarker()
         listeningTo?.removeListener(listener)
         target.addListener(listener)
         listeningTo = target
@@ -905,6 +939,7 @@ class CrossfadeController(
     }
 
     fun release() {
+        clearMarker()
         clearAutoMixVisual()
         tickerJob?.cancel()
         tickerJob = null
@@ -1040,16 +1075,17 @@ class CrossfadeController(
         val step = if (AppSettings.mixViewOpen.value) IDLE_STEP_MS else PAUSED_MARKER_STEP_MS
         if (now - pausedMarkerAt < step) return
         pausedMarkerAt = now
-        if (versionSwapActive() || mixingHeld()) return
-        if (!player.hasNextMediaItem() || player.repeatMode == Player.REPEAT_MODE_ONE) return
+        if (versionSwapActive() || mixingHeld() || BitPerfectOutput.status.value.active ||
+            !player.hasNextMediaItem() || player.repeatMode == Player.REPEAT_MODE_ONE
+        ) return clearMarker()
         // A queue restored paused is not prepared yet, so the player has no
         // duration until play: the runtime the item was queued with stands in,
         // then the analysed one.
-        val item = player.currentMediaItem ?: return
+        val item = player.currentMediaItem ?: return clearMarker()
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0L }
             ?: queuedDurationMs(item).takeIf { it > 0L }
             ?: (analysisFor(item).duration * 1000).roundToLong().takeIf { it > 0L }
-            ?: return
+            ?: return clearMarker()
         considerSmartTransition(duration, markerOnly = true)
     }
 
@@ -1070,12 +1106,8 @@ class CrossfadeController(
 
     private fun planAutoTransition(player: ExoPlayer) {
         plannedTransition = null
-        // Not while a version swap owns the standby player — see
-        // [versionSwapActive]. Nothing to clean up on the way out unlike the
-        // party case below: a version swap is a between-tracks affair on the
-        // same item, so the transition window and mix flag it would have
-        // armed still describe the next track correctly once the swap lets go.
-        if (versionSwapActive()) return
+        // The standby belongs to a version swap until the next replan.
+        if (versionSwapActive()) return clearMarker()
         // Not while listening together. A blend starts the next track early, by
         // a length this device decides for itself from its own copy of the
         // audio — so in a party every member would begin the next song at a
@@ -1095,26 +1127,26 @@ class CrossfadeController(
             // The marker describes a transition that is no longer going to
             // happen, and the flag a mix that is no longer running; both would
             // otherwise sit on screen for as long as the party lasts.
-            AppSettings.smartTransitionWindow.value = null
+            clearMarker()
             AppSettings.smartMixInProgress.value = false
             return
         }
         // Bit-perfect output carries one stream to the DAC, unchanged. A blend
         // needs two, with gain on both, so the queue plays gapless instead.
         if (BitPerfectOutput.status.value.active) {
-            AppSettings.smartTransitionWindow.value = null
+            clearMarker()
             return
         }
         // Nothing to transition *into*, so any analysis state left over from the
         // previous pair is stale — the last track of a queue should not still be
         // claiming both songs are measured.
         if (!player.hasNextMediaItem()) {
-            AppSettings.smartTransitionWindow.value = null
+            clearMarker()
             return
         }
 
         val duration = player.duration
-        if (duration == C.TIME_UNSET || duration <= 0L) return
+        if (duration == C.TIME_UNSET || duration <= 0L) return clearMarker()
 
         // Repeating one track would crossfade it into itself, so nothing is
         // armed and no window is marked — but the queue behind the loop has not
@@ -1135,7 +1167,7 @@ class CrossfadeController(
             // Stale otherwise: the marker would keep describing the transition
             // planned for this pair before the loop went on, at a point the
             // playhead now runs past on every lap without anything happening.
-            AppSettings.smartTransitionWindow.value = null
+            clearMarker()
             return
         }
 
@@ -1192,17 +1224,17 @@ class CrossfadeController(
      */
     private fun considerSmartTransition(duration: Long, markerOnly: Boolean = false) {
         val player = active()
-        val currentItem = player.currentMediaItem ?: return
+        val currentItem = player.currentMediaItem ?: return clearMarker()
         val nextIndex = player.nextMediaItemIndex
-        if (nextIndex == C.INDEX_UNSET) return
+        if (nextIndex == C.INDEX_UNSET) return clearMarker()
         // One-item repeat-all: "next" is the song already playing, never a pair.
-        if (isSelfTransition(player.currentMediaItemIndex, nextIndex)) return
+        if (isSelfTransition(player.currentMediaItemIndex, nextIndex)) return clearMarker()
         val nextItem = player.getMediaItemAt(nextIndex)
         // Even a manual catalogue match is still video-origin. AutoMix's
         // analysis and cueing are deliberately never applied to either side
         // of a transition involving a video row.
         if (currentItem.isVideoOrigin || nextItem.isVideoOrigin) {
-            AppSettings.smartTransitionWindow.value = null
+            clearMarker()
             AppSettings.smartMixInProgress.value = false
             return
         }
@@ -1275,9 +1307,9 @@ class CrossfadeController(
         )
         if (loop != null && nextStreamReady(nextItem)) {
             val loopStartMs = (loop.out.loopStart * 1000).roundToLong()
-            AppSettings.smartTransitionWindow.value = TransitionWindow(
-                start = (loopStartMs.toFloat() / duration).coerceIn(0f, 1f),
-                end = 1f,
+            publishMarker(
+                currentItem, nextItem,
+                TransitionWindow(start = (loopStartMs.toFloat() / duration).coerceIn(0f, 1f), end = 1f),
             )
             if (markerOnly) return
             plannedTransition = currentItem.mediaId to loopStartMs
@@ -1338,13 +1370,16 @@ class CrossfadeController(
                     "${nextItem.mediaId} \"${nextItem.mediaMetadata.title}\": $markerVerdict",
             )
         }
-        AppSettings.smartTransitionWindow.value = if (markable) {
-            TransitionWindow(
-                start = (plan.transitionStart * 1000.0 / duration).toFloat().coerceIn(0f, 1f),
-                end = (plan.transitionEnd * 1000.0 / duration).toFloat().coerceIn(0f, 1f),
+        if (markable && plan.fadeMs > 0L && !SleepTimer.afterTrack.value) {
+            publishMarker(
+                currentItem, nextItem,
+                TransitionWindow(
+                    start = (plan.transitionStart * 1000.0 / duration).toFloat().coerceIn(0f, 1f),
+                    end = (plan.transitionEnd * 1000.0 / duration).toFloat().coerceIn(0f, 1f),
+                ),
             )
         } else {
-            null
+            clearMarker()
         }
 
         if (plan.blocked || markerOnly) return
@@ -1853,7 +1888,7 @@ class CrossfadeController(
         if (isRealMix()) publishMixView(out, into)
         // The bar fills to the end through the first half of the blend, which
         // would run straight over the marker for the transition now under way.
-        AppSettings.smartTransitionWindow.value = null
+        clearMarker()
         phase = Phase.FADING
         AutoMixVisualFeed.start(visualGeneration, audioSeconds = 0.0)
     }
@@ -2864,7 +2899,7 @@ class CrossfadeController(
         if (session.outPort.interrupted) return loopBail("the outgoing sink was flushed", settle = false)
         if (session.outPort.tookOver) {
             phase = Phase.LOOP_RUNNING
-            AppSettings.smartTransitionWindow.value = null
+            clearMarker()
             AppSettings.smartMixInProgress.value = true
             scope.launch(Dispatchers.Default) {
                 session.outPort.spliceLag()?.let { (lag, score) ->
@@ -3194,6 +3229,7 @@ class CrossfadeController(
     private fun leavingOnBail(): ExoPlayer? = if (handedOff) outgoing else incoming
 
     private fun finish() {
+        clearMarker()
         clearAutoMixVisual()
         val wasTransitioning = phase != Phase.IDLE
         if (phase != Phase.IDLE) {
