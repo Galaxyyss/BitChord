@@ -66,6 +66,7 @@ import com.composables.sfsymbols.monochrome.SFMusicNote
 import com.composables.sfsymbols.monochrome.SFMusicNoteHouse
 import com.composables.sfsymbols.monochrome.SFMusicNoteList
 import com.composables.sfsymbols.monochrome.SFMusicNoteSlash
+import com.composables.sfsymbols.monochrome.SFMusicNoteSquareStack
 import com.composables.sfsymbols.monochrome.SFPaintbrushPointed
 import com.composables.sfsymbols.monochrome.SFPencil
 import com.composables.sfsymbols.monochrome.SFPencilTip
@@ -75,7 +76,9 @@ import com.composables.sfsymbols.monochrome.SFPerson2BadgeGearshape
 import com.composables.sfsymbols.monochrome.SFPersonCropCircle
 import com.composables.sfsymbols.monochrome.SFPersonCropCircleBadgePlus
 import com.composables.sfsymbols.monochrome.SFPersonCropCircleFill
+import com.composables.sfsymbols.monochrome.SFPhotoOnRectangleAngled
 import com.composables.sfsymbols.monochrome.SFPin
+import com.composables.sfsymbols.monochrome.SFPip
 import com.composables.sfsymbols.monochrome.SFPlay
 import com.composables.sfsymbols.monochrome.SFPlayCircle
 import com.composables.sfsymbols.monochrome.SFPlus
@@ -134,6 +137,7 @@ object SfIcons {
     val Appearance: ImageVector by lazy { bold(SfSymbols.Monochrome.SFPaintbrushPointed) }
     val Apps: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSquareGrid2x2) }
     val ArrowBack: ImageVector by lazy { bold(SfSymbols.Monochrome.SFChevronBackward) }
+    val ArtTransition: ImageVector by lazy { bold(SfSymbols.Monochrome.SFPhotoOnRectangleAngled) }
     val AutoAwesome: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSparkles) }
     val BarChart: ImageVector by lazy { bold(SfSymbols.Monochrome.SFChartBar) }
     val Bluetooth: ImageVector by lazy { bold(SfSymbols.Monochrome.SFHeadphones) }
@@ -177,6 +181,7 @@ object SfIcons {
     val Lock: ImageVector by lazy { bold(SfSymbols.Monochrome.SFLock) }
     val Login: ImageVector by lazy { bold(SfSymbols.Monochrome.SFArrowRightCircle) }
     val Logout: ImageVector by lazy { bold(SfSymbols.Monochrome.SFRectanglePortraitAndArrowRight) }
+    val MiniPlayerArt: ImageVector by lazy { bold(SfSymbols.Monochrome.SFPip) }
     val Miscellaneous: ImageVector by lazy { bold(SfSymbols.Monochrome.SFEllipsisCircle) }
     val MotionPhotosOff: ImageVector by lazy { bold(SfSymbols.Monochrome.SFLivephotoSlash) }
     val MusicNote: ImageVector by lazy { bold(SfSymbols.Monochrome.SFMusicNote) }
@@ -188,6 +193,7 @@ object SfIcons {
     val PlayCircle: ImageVector by lazy { bold(SfSymbols.Monochrome.SFPlayCircle) }
     val PlaylistPlay: ImageVector by lazy { bold(SfSymbols.Monochrome.SFMusicNoteList) }
     val RadioButtonChecked: ImageVector by lazy { bold(SfSymbols.Monochrome.SFRecordCircle) }
+    val SameAlbum: ImageVector by lazy { bold(SfSymbols.Monochrome.SFMusicNoteSquareStack) }
     val Settings: ImageVector by lazy { bold(SfSymbols.Monochrome.SFGearshape) }
     val Share: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSquareAndArrowUp) }
     val ShowChart: ImageVector by lazy { bold(SfSymbols.Monochrome.SFChartLineUptrendXyaxis) }

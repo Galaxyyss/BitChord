@@ -846,10 +846,18 @@ fun SettingsScreen(
                 stringResource(R.string.song_transitions_crossfade_subtitle, crossfade),
                 stringResource(R.string.song_transitions_automix_subtitle),
             )
+            val styleTitle = stringResource(R.string.automix_style)
+            val automixPerformanceTitle = stringResource(R.string.automix_performance)
+            val sameAlbumTitle = stringResource(R.string.automix_same_album)
             val artTransitionTitle = stringResource(R.string.automix_art_transition)
             val miniArtTransitionTitle = stringResource(R.string.automix_mini_art_transition)
             row(
                 transitionsTitle, "crossfade", "smart fade", "mix", "gapless",
+                styleTitle.takeIf { transitionMode == 2 },
+                automixPerformanceTitle.takeIf { transitionMode == 2 },
+                "cpu".takeIf { transitionMode == 2 },
+                "battery".takeIf { transitionMode == 2 },
+                sameAlbumTitle.takeIf { transitionMode == 2 },
                 artTransitionTitle.takeIf { transitionMode == 2 },
                 miniArtTransitionTitle.takeIf { transitionMode == 2 },
             ) {
@@ -887,6 +895,33 @@ fun SettingsScreen(
                         )
                     }
                     if (transitionMode == 2) {
+                        val style = mixingStyleChoice(automixStyle)
+                        SettingsRow(
+                            icon = SfIcons.MusicNote,
+                            title = styleTitle,
+                            subtitle = stringResource(style.detail),
+                            value = stringResource(style.title),
+                            enabled = !bitPerfectReady,
+                            onClick = { onOpenChoice(SettingsChoiceKind.AUTOMIX_STYLE) },
+                        )
+                        SettingsRow(
+                            icon = SfIcons.Tune,
+                            title = automixPerformanceTitle,
+                            subtitle = stringResource(R.string.automix_performance_subtitle),
+                            value = automixPerformance.localizedLabel(),
+                            enabled = !bitPerfectReady,
+                            onClick = { onOpenChoice(SettingsChoiceKind.AUTOMIX_PERFORMANCE) },
+                        )
+                        SettingsSubRow(
+                            title = sameAlbumTitle,
+                            subtitle = stringResource(R.string.automix_same_album_subtitle),
+                            checked = automixSameAlbum,
+                            onCheckedChange = AppSettings::setAutomixSameAlbum,
+                            enabled = !bitPerfectReady,
+                            icon = SfIcons.SameAlbum,
+                            titleMaxLines = 2,
+                            subtitleEndPadding = 12.dp,
+                        )
                         val artwork by AppSettings.autoMixArtwork.collectAsStateWithLifecycle()
                         SettingsSubRow(
                             title = artTransitionTitle,
@@ -894,6 +929,7 @@ fun SettingsScreen(
                             checked = artwork.artTransition,
                             onCheckedChange = AppSettings::setAutoMixArtTransition,
                             enabled = !bitPerfectReady,
+                            icon = SfIcons.ArtTransition,
                             subtitleEndPadding = 12.dp,
                         )
                         SettingsSubRow(
@@ -902,37 +938,7 @@ fun SettingsScreen(
                             checked = artwork.miniPlayerTransition,
                             onCheckedChange = AppSettings::setAutoMixMiniPlayerTransition,
                             enabled = !bitPerfectReady,
-                            titleMaxLines = 2,
-                            subtitleEndPadding = 12.dp,
-                        )
-                        // The planner style cycles on tap: Automatic → Apple → Octave.
-                        val styleTokens = listOf("automatic", "apple", "legacy")
-                        val styleNames = listOf(
-                            R.string.automix_style_automatic,
-                            R.string.automix_style_apple,
-                            R.string.automix_style_legacy,
-                        )
-                        val styleSubtitles = listOf(
-                            R.string.automix_style_automatic_subtitle,
-                            R.string.automix_style_apple_subtitle,
-                            R.string.automix_style_legacy_subtitle,
-                        )
-                        val styleIndex = styleTokens.indexOf(automixStyle).coerceAtLeast(0)
-                        SettingsRow(
-                            title = stringResource(R.string.automix_style),
-                            subtitle = stringResource(styleSubtitles[styleIndex]),
-                            value = stringResource(styleNames[styleIndex]),
-                            enabled = !bitPerfectReady,
-                            onClick = {
-                                AppSettings.setAutomixStyle(styleTokens[(styleIndex + 1) % styleTokens.size])
-                            },
-                        )
-                        SettingsSubRow(
-                            title = stringResource(R.string.automix_same_album),
-                            subtitle = stringResource(R.string.automix_same_album_subtitle),
-                            checked = automixSameAlbum,
-                            onCheckedChange = AppSettings::setAutomixSameAlbum,
-                            enabled = !bitPerfectReady,
+                            icon = SfIcons.MiniPlayerArt,
                             titleMaxLines = 2,
                             subtitleEndPadding = 12.dp,
                         )
@@ -1016,18 +1022,6 @@ fun SettingsScreen(
                         },
                         onClick = AutomixModels::download,
                         trailing = {},
-                    )
-                }
-            }
-            val automixPerformanceTitle = stringResource(R.string.automix_performance)
-            row(automixPerformanceTitle, "cpu", "battery") {
-                BypassedByBitPerfect(bitPerfectReady) {
-                    SettingsRow(
-                        icon = SfIcons.Tune,
-                        title = automixPerformanceTitle,
-                        subtitle = stringResource(R.string.automix_performance_subtitle),
-                        value = automixPerformance.localizedLabel(),
-                        onClick = { onOpenChoice(SettingsChoiceKind.AUTOMIX_PERFORMANCE) },
                     )
                 }
             }
@@ -3036,6 +3030,7 @@ internal fun SettingsSubRow(
     indent: Dp = 0.dp,
     titleMaxLines: Int = 1,
     subtitleEndPadding: Dp = 0.dp,
+    icon: ImageVector? = null,
 ) {
     Row(
         modifier = Modifier
@@ -3050,6 +3045,15 @@ internal fun SettingsSubRow(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(ICON_SIZE),
+            )
+            Spacer(Modifier.width(ICON_GAP))
+        }
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -3250,11 +3254,25 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
         }
 }
 
+private enum class MixingStyleChoice(
+    val token: String,
+    @param:StringRes val title: Int,
+    @param:StringRes val detail: Int,
+) {
+    AUTOMATIC("automatic", R.string.automix_style_automatic, R.string.automix_style_automatic_subtitle),
+    APPLE("apple", R.string.automix_style_apple, R.string.automix_style_apple_subtitle),
+    OCTAVE("legacy", R.string.automix_style_legacy, R.string.automix_style_legacy_subtitle),
+}
+
+private fun mixingStyleChoice(token: String): MixingStyleChoice =
+    MixingStyleChoice.entries.firstOrNull { it.token == token } ?: MixingStyleChoice.AUTOMATIC
+
 /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
 enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUDIO_QUALITY_WIFI(R.string.on_wifi),
     AUDIO_QUALITY_CELLULAR(R.string.on_mobile_data),
     DOWNLOAD_QUALITY(R.string.download_quality),
+    AUTOMIX_STYLE(R.string.automix_style),
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     BIT_PERFECT(R.string.bit_perfect_output),
     FONT(R.string.font),
@@ -3334,6 +3352,20 @@ fun SettingsChoicePage(
                     footer = stringResource(R.string.download_quality_dialog_subtitle),
                 ) { quality ->
                     AppSettings.setDownloadQuality(quality)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.AUTOMIX_STYLE -> {
+                val selected by AppSettings.automixStyle.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = MixingStyleChoice.entries,
+                    selected = mixingStyleChoice(selected),
+                    label = { stringResource(it.title) },
+                    detail = { stringResource(it.detail) },
+                    footer = stringResource(R.string.automix_style_footer),
+                ) { style ->
+                    AppSettings.setAutomixStyle(style.token)
                     onChosen()
                 }
             }
