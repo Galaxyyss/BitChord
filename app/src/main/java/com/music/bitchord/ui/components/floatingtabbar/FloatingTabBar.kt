@@ -50,9 +50,10 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
@@ -85,6 +86,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -93,6 +95,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,6 +133,24 @@ import kotlin.math.roundToInt
 private val DefaultTabBarContentModifier: @Composable () -> Modifier = { Modifier }
 
 /**
+ * The selected tab's accent, provided by [FloatingTabBar] when it has one.
+ *
+ * The tab content lambdas a caller hands [FloatingTabBar] bake their own tint —
+ * for the glass bar that tint is the *unselected* colour, for every tab — and
+ * this is the single colour they are told to defer to instead. The bar provides
+ * it only around the selected tab's glyph and label (inline) and around the
+ * accent copy of the whole row (expanded, clipped to the pill); everywhere else
+ * it is [Color.Unspecified] and the baked tint stands. A caller that passes no
+ * accent never provides it, so its bar is untouched.
+ *
+ * Public because the tab content lambdas a caller hands the bar — which is where
+ * the glyph and label are drawn — read it to decide their colour; it is the
+ * channel between the bar's [FloatingTabBar.selectedAccentColor] and the caller's
+ * own content.
+ */
+val LocalTabAccent = compositionLocalOf<Color> { Color.Unspecified }
+
+/**
  * A floating tab bar that can transition between inline and expanded states.
  *
  * @param isInline controls the FloatingTabBar's inline state
@@ -143,6 +165,8 @@ private val DefaultTabBarContentModifier: @Composable () -> Modifier = { Modifie
  * @param inlineAccessory the accessory composable that appears in inline state (e.g., compact media player)
  * @param expandedAccessory the accessory composable that appears in expanded state (e.g., full media player)
  * @param contentKey optional key that when changed retriggers the content lambda
+ * @param selectedAccentColor the colour the selected tab's glyph and label take,
+ * null (the default) leaving the bar's own tinting untouched. See [FloatingTabBar].
  * @param content the content defining the tabs
  */
 @Composable
@@ -158,6 +182,7 @@ fun FloatingTabBar(
     sizes: FloatingTabBarSizes = FloatingTabBarDefaults.sizes(),
     elevations: FloatingTabBarElevations = FloatingTabBarDefaults.elevations(),
     contentKey: Any? = null,
+    selectedAccentColor: Color? = null,
     content: FloatingTabBarScope.() -> Unit
 ) {
     val scrollConnection = rememberFloatingTabBarScrollConnection(
@@ -181,6 +206,7 @@ fun FloatingTabBar(
         sizes = sizes,
         elevations = elevations,
         contentKey = contentKey,
+        selectedAccentColor = selectedAccentColor,
         content = content
     )
 }
@@ -202,6 +228,16 @@ fun FloatingTabBar(
  * @param contentKey optional key that when changed retriggers the content lambda
  * @param mergeStandaloneWhenExpanded draw the standalone tab as the last tab of the
  * expanded pill instead of a circle beside it. The inline state is unaffected.
+ * @param selectedAccentColor the colour the selected tab's glyph and label take —
+ * Apple Music's blue on the glass bar (see
+ * [com.music.bitchord.ui.components.glassAccentColor]). Null, the default, leaves
+ * every tab drawn with the tint its content lambda bakes, which is what every
+ * caller but the glass nav bar passes. Expanded, the accent is not a property of
+ * the selected tab alone: it is clipped to the selection pill's live shape, so it
+ * travels with the pill through a tap, a drag and a fling, and whatever the pill
+ * covers is accent while whatever it does not is the unselected tint. The extra
+ * accent copy is drawn, never composed for interaction — no click target, no
+ * semantics node, no second shared element.
  * @param content the content defining the tabs
  */
 @Composable
@@ -218,6 +254,7 @@ fun FloatingTabBar(
     elevations: FloatingTabBarElevations = FloatingTabBarDefaults.elevations(),
     contentKey: Any? = null,
     mergeStandaloneWhenExpanded: Boolean = false,
+    selectedAccentColor: Color? = null,
     content: FloatingTabBarScope.() -> Unit
 ) {
     val scope = remember(contentKey) { FloatingTabBarScopeImpl().apply { content() } }
@@ -242,6 +279,7 @@ fun FloatingTabBar(
                     sizes = sizes,
                     elevations = elevations,
                     tabBarContentModifier = tabBarContentModifier,
+                    selectedAccentColor = selectedAccentColor,
                     animatedVisibilityScope = this@AnimatedContent
                 )
             } else {
@@ -256,6 +294,7 @@ fun FloatingTabBar(
                     sizes = sizes,
                     elevations = elevations,
                     tabBarContentModifier = tabBarContentModifier,
+                    selectedAccentColor = selectedAccentColor,
                     animatedVisibilityScope = this@AnimatedContent
                 )
             }
@@ -426,6 +465,7 @@ private fun SharedTransitionScope.InlineBar(
     sizes: FloatingTabBarSizes,
     elevations: FloatingTabBarElevations,
     tabBarContentModifier: @Composable () -> Modifier,
+    selectedAccentColor: Color?,
     animatedVisibilityScope: AnimatedVisibilityScope
 ) {
     val inlineTab = scope.getInlineTab(selectedTabKey)
@@ -444,17 +484,37 @@ private fun SharedTransitionScope.InlineBar(
             .height(IntrinsicSize.Max)
     ) {
         if (hasInlineTab) {
-            InlineTab(
-                inlineTab = inlineTab,
-                onInlineTabClick = onInlineTabClick,
-                shapes = shapes,
-                sizes = sizes,
-                colors = colors,
-                elevations = elevations,
-                animatedVisibilityScope = animatedVisibilityScope,
-                tabBarContentModifier = tabBarContentModifier,
-                modifier = Modifier
-            )
+            // The inline tab is the selected tab, so it is the one that takes the
+            // accent. Provided around it alone — the accessory and the Search
+            // circle beside it are not selected and keep their own tint.
+            val inlineAccent = selectedAccentColor
+            if (inlineAccent != null) {
+                CompositionLocalProvider(LocalTabAccent provides inlineAccent) {
+                    InlineTab(
+                        inlineTab = inlineTab,
+                        onInlineTabClick = onInlineTabClick,
+                        shapes = shapes,
+                        sizes = sizes,
+                        colors = colors,
+                        elevations = elevations,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        tabBarContentModifier = tabBarContentModifier,
+                        modifier = Modifier
+                    )
+                }
+            } else {
+                InlineTab(
+                    inlineTab = inlineTab,
+                    onInlineTabClick = onInlineTabClick,
+                    shapes = shapes,
+                    sizes = sizes,
+                    colors = colors,
+                    elevations = elevations,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                    tabBarContentModifier = tabBarContentModifier,
+                    modifier = Modifier
+                )
+            }
         }
 
         if (accessory != null) {
@@ -472,17 +532,36 @@ private fun SharedTransitionScope.InlineBar(
         }
 
         if (standaloneTab != null) {
-            InlineStandaloneTab(
-                standaloneTab = standaloneTab,
-                shapes = shapes,
-                colors = colors,
-                elevations = elevations,
-                animatedVisibilityScope = animatedVisibilityScope,
-                tabBarContentModifier = tabBarContentModifier,
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .aspectRatio(1f)
-            )
+            // The Search circle takes the accent only when Search is the selected
+            // tab; otherwise it is one of the unselected tabs and keeps its tint.
+            val standaloneSelected = standaloneTab.key == selectedTabKey
+            if (selectedAccentColor != null && standaloneSelected) {
+                CompositionLocalProvider(LocalTabAccent provides selectedAccentColor) {
+                    InlineStandaloneTab(
+                        standaloneTab = standaloneTab,
+                        shapes = shapes,
+                        colors = colors,
+                        elevations = elevations,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        tabBarContentModifier = tabBarContentModifier,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .aspectRatio(1f)
+                    )
+                }
+            } else {
+                InlineStandaloneTab(
+                    standaloneTab = standaloneTab,
+                    shapes = shapes,
+                    colors = colors,
+                    elevations = elevations,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                    tabBarContentModifier = tabBarContentModifier,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .aspectRatio(1f)
+                )
+            }
         }
     }
 }
@@ -637,6 +716,7 @@ private fun SharedTransitionScope.ExpandedBar(
     sizes: FloatingTabBarSizes,
     elevations: FloatingTabBarElevations,
     tabBarContentModifier: @Composable () -> Modifier,
+    selectedAccentColor: Color?,
     animatedVisibilityScope: AnimatedVisibilityScope
 ) {
     val standaloneTab = scope.standaloneTab.takeUnless { mergeStandalone }
@@ -688,6 +768,7 @@ private fun SharedTransitionScope.ExpandedBar(
                     elevations = elevations,
                     animatedVisibilityScope = animatedVisibilityScope,
                     tabBarContentModifier = tabBarContentModifier,
+                    selectedAccentColor = selectedAccentColor,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -759,7 +840,9 @@ private fun SharedTransitionScope.ExpandedTabs(
     elevations: FloatingTabBarElevations,
     animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier,
-    tabBarContentModifier: @Composable () -> Modifier
+    tabBarContentModifier: @Composable () -> Modifier,
+    /** Null leaves the bar's tinting untouched; see [FloatingTabBar]. */
+    selectedAccentColor: Color?
 ) {
     val inlineTab = scope.getInlineTab(selectedTabKey)
     val selectedTabIndex = tabs.indexOfFirst { it.key == selectedTabKey }
@@ -776,6 +859,18 @@ private fun SharedTransitionScope.ExpandedTabs(
     val coroutineScope = rememberCoroutineScope()
     val pill = remember { GlassPillMotion(coroutineScope, selectedTabIndex.coerceAtLeast(0)) }
     pill.reduceMotion = reduceAnimation
+
+    // True while the AnimatedContent crossfade between expanded and inline is
+    // running. During the fold both bars are composed at once; the selected
+    // icon is a sharedElement in each and would duplicate without a gate.
+    // Suppressing the accent row while the fold runs removes the second copy
+    // and prevents the subtle blue-color loss during inline→expanded.
+    val transition = animatedVisibilityScope.transition
+    val foldInProgress = remember { mutableStateOf(false) }
+    LaunchedEffect(transition) {
+        snapshotFlow { transition.currentState != transition.targetState || transition.isRunning }
+            .collect { running -> foldInProgress.value = running }
+    }
     // The lens samples the recorded page, and "reduce dynamic blur" stops that
     // recording. There the flat pill carries the whole motion on its own.
     val glassPill = isGlassSupported() && !reduceDynamicBlur
@@ -826,7 +921,35 @@ private fun SharedTransitionScope.ExpandedTabs(
         val x = position * tabStepPx + tabWidthPx / 2f
         Offset(if (isRtl) rowSize.width - x else x, rowHeightPx / 2f)
     }
+    // The pill's own shape, held here so the accent clip below is cut from the
+    // very shape the pill is drawn with — the same RoundedCornerShape(percent =
+    // 50) the flat and glass pills remember for themselves.
+    val pillShape = remember { RoundedCornerShape(percent = 50) }
     val showPill = selectedTabIndex >= 0 && tabWidthPx > 0f
+
+    // The selected tab's glyph scale, hoisted out of the tab loop so the accent
+    // copy of the row below reads the very same state as the row itself: two
+    // animateFloatAsState calls side by side could drift a frame apart mid-flight
+    // and the accent glyph would ghost against the normal one. Keyed on the tab
+    // keys and the selection spec, so a theme change (a new spec under
+    // reduceAnimation) rebuilds it and the colour and scale stay in step.
+    val iconScaleTargets = tabs.map { tab ->
+        if (tab.key == selectedTabKey) 1.08f else 1f
+    }
+    val iconScales = remember(tabs, iconScaleTargets, selectionSpec) {
+        List(iconScaleTargets.size) { index ->
+            Animatable(iconScaleTargets[index])
+        }
+    }
+
+    LaunchedEffect(iconScaleTargets, selectionSpec) {
+        iconScales.forEachIndexed { index, scale ->
+            scale.animateTo(
+                targetValue = iconScaleTargets[index],
+                animationSpec = selectionSpec,
+            )
+        }
+    }
 
     LaunchedEffect(selectedTabIndex) {
         if (selectedTabIndex >= 0) {
@@ -880,12 +1003,15 @@ private fun SharedTransitionScope.ExpandedTabs(
                     )
                 }
 
+                // The row and its accent copy share one recorded layer, so the
+                // lens above refracts both together and the accent it shows is the
+                // accent under the pill — not a white ghost of the row beneath.
+                Box(modifier = Modifier.layerBackdrop(tabRow)) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(sizes.tabSpacing),
                     modifier = Modifier
                         .fillMaxWidth()
                         .onSizeChanged { rowSize = it }
-                        .layerBackdrop(tabRow)
                         .pointerInput(Unit) {
                             var totalDrag = 0f
                             var dragStartIndex = currentSelectedTabIndex
@@ -937,13 +1063,12 @@ private fun SharedTransitionScope.ExpandedTabs(
                             )
                         }
                 ) {
-                    tabs.forEach { tab ->
-                        val isSelected = tab.key == selectedTabKey
-                        val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected) 1.08f else 1f,
-                            animationSpec = selectionSpec,
-                            label = "glassTabScale"
-                        )
+                    tabs.forEachIndexed { index, tab ->
+                        val iconScale = iconScales[index].value
+                        // The selected tab's icon takes the accent directly in the
+                        // expanded row — not via AccentTabRow, which is gated during
+                        // the fold and would leave the icon un-tinted mid-transition.
+                        val isThisTabSelected = tab.key == selectedTabKey
                         Tab(
                             icon = {
                                 Box(
@@ -963,7 +1088,13 @@ private fun SharedTransitionScope.ExpandedTabs(
                                         scaleY = iconScale
                                     }
                                 ) {
-                                    tab.icon()
+                                    if (isThisTabSelected && selectedAccentColor != null) {
+                                        CompositionLocalProvider(LocalTabAccent provides selectedAccentColor) {
+                                            tab.icon()
+                                        }
+                                    } else {
+                                        tab.icon()
+                                    }
                                 }
                             },
                             title = {
@@ -973,7 +1104,13 @@ private fun SharedTransitionScope.ExpandedTabs(
                                         animatedVisibilityScope = animatedVisibilityScope
                                     )
                                 ) {
-                                    tab.title()
+                                    if (isThisTabSelected && selectedAccentColor != null) {
+                                        CompositionLocalProvider(LocalTabAccent provides selectedAccentColor) {
+                                            tab.title()
+                                        }
+                                    } else {
+                                        tab.title()
+                                    }
                                 }
                             },
                             isInline = false,
@@ -993,6 +1130,30 @@ private fun SharedTransitionScope.ExpandedTabs(
                         )
                     }
                 }
+
+                // The accent: a second, drawn-only copy of the row, tinted with
+                // the accent and clipped to the pill's live shape, so the accent
+                // is wherever the pill is — mid-drag, mid-fling, at a partial
+                // glyph on the pill's edge — and not a property of the selected
+                // tab that snaps on release. It is inside the row's recorded layer
+                // so the lens refracts it, and it registers nothing: no click
+                // target, no semantics, no shared element of its own.
+                if (selectedAccentColor != null && showPill && !foldInProgress.value) {
+                    AccentTabRow(
+                        tabs = tabs,
+                        iconScales = iconScales,
+                        accent = selectedAccentColor,
+                        sizes = sizes,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .pillClip(
+                                center = { pillCenterInRow(pill.position) },
+                                size = { pill.liveSize(restSize, liftedSize) },
+                                shape = pillShape,
+                            ),
+                    )
+                }
+                }
             }
         }
 
@@ -1009,6 +1170,67 @@ private fun SharedTransitionScope.ExpandedTabs(
                         size = { pill.liveSize(restSize, liftedSize) },
                     ),
             )
+        }
+    }
+}
+
+/**
+ * The accent copy of the expanded tab row: the same tabs at the same geometry,
+ * drawn in the accent instead of the caller's tint, and clipped by the caller to
+ * the selection pill's live shape.
+ *
+ * It exists so the accent is a place on the screen rather than a property of the
+ * selected tab: whatever the pill covers shows accent — a whole glyph, or half
+ * one at the pill's edge mid-drag — and whatever it does not shows the row's own
+ * tint, with nothing snapping when the pill lands.
+ *
+ * Everything about it is inert, because it is a picture and not a control: the
+ * tabs carry no [clickable], no indication and no [Modifier.semantics], so
+ * nothing here is clickable, focusable or read by TalkBack; no [sharedElement]
+ * is registered, so the real row's shared elements are the only ones the fold
+ * sees. The glyph and label are the caller's own content lambdas, which read
+ * [LocalTabAccent] for their colour — provided here, around the whole row, so
+ * every tab in the copy is accent and the clip alone decides where it shows.
+ *
+ * The icon scale is the row's own hoisted state, read rather than re-animated,
+ * so the two rows' glyphs cannot drift apart mid-selection.
+ */
+@Composable
+private fun SharedTransitionScope.AccentTabRow(
+    tabs: List<FloatingTabBarTab>,
+    iconScales: List<Animatable<Float, AnimationVector1D>>,
+    accent: Color,
+    sizes: FloatingTabBarSizes,
+    modifier: Modifier,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(sizes.tabSpacing),
+        modifier = modifier,
+    ) {
+        tabs.forEachIndexed { index, tab ->
+            val iconScale = iconScales[index].value
+            CompositionLocalProvider(LocalTabAccent provides accent) {
+                Tab(
+                    icon = {
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
+                        ) {
+                            tab.icon()
+                        }
+                    },
+                    title = { tab.title() },
+                    isInline = false,
+                    // The same share of the pill and the same inset as the real
+                    // row, or the accent glyph would not sit on the real one.
+                    modifier = Modifier
+                        .weight(1f)
+                        .skipToLookaheadSize()
+                        .padding(sizes.tabExpandedContentPadding),
+                )
+            }
         }
     }
 }

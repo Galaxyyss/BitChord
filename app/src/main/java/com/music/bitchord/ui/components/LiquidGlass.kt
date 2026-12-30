@@ -132,6 +132,24 @@ fun glassIndicatorColor(): Color =
 private const val DARK_INDICATOR_OPACITY = 0.14f
 
 /**
+ * The selected tab's accent, Apple Music's blue: the glyph and label of the
+ * tab the selection pill sits on, and nothing else.
+ *
+ * Chosen the way [glassContentColor] is — off the theme's surface luminance,
+ * once per pass — and opaque, so whatever the glass, the lens and the pill's
+ * fill do to it on the way to the screen is the colour sampled here. Dark
+ * theme is the blue read off Apple Music over a dark backdrop; light theme is
+ * the iOS system blue, which is the same accent on a light surface.
+ */
+@Composable
+fun glassAccentColor(): Color =
+    if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        Color(0xFF007AFF)
+    } else {
+        Color(0xFF4294F7)
+    }
+
+/**
  * A lightweight visual match for liquid glass over a stable background.
  *
  * This keeps the same translucent tint, directional highlight and hairline as

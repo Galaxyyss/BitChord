@@ -28,9 +28,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
@@ -496,6 +508,95 @@ internal fun Modifier.pillPlacement(center: () -> Offset, size: () -> Size): Mod
             placeable.place((c.x - w / 2f).roundToInt(), (c.y - h / 2f).roundToInt())
         }
     }
+
+/**
+ * Clips this node's content to the selection pill's live shape — the rounded
+ * rectangle the pill is drawn at this frame — so a copy of the tab row placed
+ * under it shows only where the pill is, and the accent travels with the pill
+ * through a tap, a drag and a fling rather than jumping on release.
+ *
+ * The pill's position and size are read in this node's measure and draw phases,
+ * the same read path [pillPlacement] uses and for the same reason: a frame of
+ * pill motion invalidates this node's layout and draw, never the composition,
+ * so dragging the bar does not recompose it every frame. Measure reports the
+ * node's own size unchanged and reads both values only to register them; the
+ * draw phase reads them again for the frame's actual clip.
+ *
+ * [center] and [size] are the same lambdas the pill's own [pillPlacement] is
+ * given, and [shape] the pill's own shape, so the clip is the pill's shape to
+ * the pixel — the lifted pill stands [PILL_GROW_HEIGHT] taller than the bar and
+ * squashes with its acceleration, and the accent region stands and squashes
+ * with it.
+ */
+internal fun Modifier.pillClip(
+    center: () -> Offset,
+    size: () -> Size,
+    shape: Shape,
+): Modifier = this.then(PillClipElement(center, size, shape))
+
+private class PillClipElement(
+    val center: () -> Offset,
+    val size: () -> Size,
+    val shape: Shape,
+) : ModifierNodeElement<PillClipNode>() {
+    override fun create() = PillClipNode(center, size, shape)
+    override fun update(node: PillClipNode) {
+        node.center = center
+        node.size = size
+        node.shape = shape
+        node.invalidateDraw()
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PillClipElement) return false
+        return shape == other.shape
+    }
+
+    override fun hashCode(): Int = shape.hashCode()
+}
+
+private class PillClipNode(
+    var center: () -> Offset,
+    var size: () -> Size,
+    var shape: Shape,
+) : LayoutModifierNode, DrawModifierNode, Modifier.Node() {
+
+    // Reused across frames: the clip is rebuilt every draw, and a fresh Path per
+    // frame on a bar that redraws through a whole drag would be churn for nothing.
+    private val clip = Path()
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        // Read on layout, not composition — the same contract pillPlacement keeps,
+        // so a frame of pill motion relayouts this node without recomposing. The
+        // node's own size is whatever the row gave it; nothing here changes it.
+        center()
+        size()
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.place(0, 0)
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        val c = center()
+        val s = size()
+        val density: Density = this
+        val layoutDirection = layoutDirection
+        // The pill's own shape, at the pill's own live size: a corner-rounded
+        // rect for the pill's RoundedCornerShape, so the accent region's edge is
+        // the pill's edge and not an approximation of it.
+        val outline = shape.createOutline(s, layoutDirection, density)
+        clip.reset()
+        clip.addOutline(outline)
+        // The outline is built at the origin; move it onto the pill's centre.
+        clip.translate(Offset(c.x - s.width / 2f, c.y - s.height / 2f))
+        clipPath(clip) { this@draw.drawContent() }
+    }
+}
 
 /** The flat pill: a fill and nothing else. */
 @Composable

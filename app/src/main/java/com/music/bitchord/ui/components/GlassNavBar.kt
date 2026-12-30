@@ -60,6 +60,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBar
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarDefaults
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarScrollConnection
+import com.music.bitchord.ui.components.floatingtabbar.LocalTabAccent
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.playback.MusicOnlyPlayback
@@ -122,8 +123,13 @@ fun GlassNavBar(
     // lambda, which the tab bar sees as a changed argument and recomposes on.
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val contentColor = glassContentColor()
-    val selectedColor = contentColor
     val unselectedColor = contentColor.copy(alpha = 0.65f)
+    // The selected tab's accent, Apple Music's blue. Every tab's content lambda
+    // below bakes the *unselected* tint and defers to this one when the bar hands
+    // it an accent — around the selected tab collapsed, and around the accent
+    // copy of the expanded row clipped to the pill — so the accent is a place the
+    // pill travels to rather than a colour the selected tab happens to hold.
+    val accentColor = glassAccentColor()
     val haptics = rememberHaptics()
 
     // The tab content lambdas below are captured once per contentKey and held
@@ -233,17 +239,28 @@ fun GlassNavBar(
             ),
         ),
         // Held too: this is declared `Any?`, so a fresh list every pass is a
-        // changed argument by identity and defeats skipping on its own.
-        contentKey = remember(selectedIndex, tabs, contentColor) {
-            listOf(selectedIndex, tabs, contentColor)
+        // changed argument by identity and defeats skipping on its own. The
+        // accent is in the key because a theme change moves it, and the content
+        // lambdas below close over it — without it here the captured lambdas
+        // would keep the old theme's accent until something else re-keyed them.
+        contentKey = remember(selectedIndex, tabs, contentColor, accentColor) {
+            listOf(selectedIndex, tabs, contentColor, accentColor)
         },
         // Expanded, Search shares the tab pill; collapsed, it is the circle at
         // the end of the row.
         mergeStandaloneWhenExpanded = true,
+        // The selected tab's glyph and label in Apple Music's blue; the bar
+        // clips it to the selection pill so it travels with the pill.
+        selectedAccentColor = accentColor,
     ) {
         tabs.forEachIndexed { index, tab ->
             val isSelected = index == selectedIndex
-            val tint = if (isSelected) selectedColor else unselectedColor
+            // Every tab bakes the unselected tint. The selected tab's accent is
+            // not baked here: the bar hands it through [LocalTabAccent] around the
+            // selected tab collapsed and around the accent copy of the expanded
+            // row, and these lambdas defer to it when it is set — so the accent is
+            // where the pill is, not a colour this tab happens to hold.
+            val bakedTint = unselectedColor
             val onClick = {
                 if (isSelected) {
                     onActiveTabTap()
@@ -253,18 +270,20 @@ fun GlassNavBar(
                 currentOnTabSelected(index)
             }
             val icon = @Composable {
+                val accent = LocalTabAccent.current
                 Icon(
                     imageVector = tab.icon,
                     contentDescription = tab.label,
-                    tint = tint,
+                    tint = if (accent == Color.Unspecified) bakedTint else accent,
                     modifier = Modifier.size(TAB_ICON_SIZE),
                 )
             }
             val title = @Composable {
+                val accent = LocalTabAccent.current
                 Text(
                     text = tab.label,
                     style = tabLabelStyle(),
-                    color = tint,
+                    color = if (accent == Color.Unspecified) bakedTint else accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     // The library's Tab stacks the glyph and the label
