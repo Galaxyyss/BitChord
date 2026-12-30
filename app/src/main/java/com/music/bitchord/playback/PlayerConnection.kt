@@ -596,11 +596,24 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
     // events, and the first thing that happens on the way back is a fresh read.
     val foreground = rememberIsForeground()
     LaunchedEffect(controller, state.isPlaying, foreground) {
+        // Over Bluetooth A2DP, Media3's currentPosition only refreshes about
+        // once a second, so a 500 ms poll reads a frozen position then a jump
+        // (~1 s of song in one interval). Extrapolate a frozen reading forward
+        // so the lyric clock sees a steady playhead instead of one that stops
+        // and sprints ahead.
+        var lastPosition = Long.MIN_VALUE
+        var lastPositionAtNanos = 0L
         while (controller != null && state.isPlaying && foreground) {
-            // The service's own reading when it runs here: in a car the session shows controllers
-            // a steadied position, and this estimate drifted from the song with it.
+            val now = System.nanoTime()
             val live = StableSessionPlayer.running?.currentPosition ?: controller.currentPosition
-            position.report(live.coerceAtLeast(0L), isPlaying = controller.isPlaying)
+            val reported = if (live == lastPosition) {
+                lastPosition + ((now - lastPositionAtNanos) / 1_000_000L).coerceAtLeast(0L)
+            } else {
+                lastPosition = live
+                lastPositionAtNanos = now
+                live
+            }
+            position.report(reported.coerceAtLeast(0L), isPlaying = controller.isPlaying)
             val duration = controller.duration.coerceAtLeast(0L)
             if (duration != state.durationMs) state = state.copy(durationMs = duration)
             delay(500)
